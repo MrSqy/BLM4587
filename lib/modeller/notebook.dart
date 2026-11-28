@@ -192,6 +192,16 @@ final class KodHucresi extends NotebookHucresi {
     ciktilar: ciktilar,
   );
 
+  /// Çalıştırma sonrası kopya: kaynak ve kimlik aynı, çıktılar ve sayaç yeni.
+  KodHucresi ciktilarIle(List<NotebookCiktisi> yeniCiktilar, int? sayac) =>
+      KodHucresi(
+        id: id,
+        metadata: metadata,
+        kaynak: kaynak,
+        calistirmaSayisi: sayac,
+        ciktilar: yeniCiktilar,
+      );
+
   @override
   Map<String, dynamic> toJson() {
     return {
