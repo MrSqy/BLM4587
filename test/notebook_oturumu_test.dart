@@ -53,7 +53,7 @@ class _SahteSunucu {
 void _gonder(WebSocket soket, Map<String, dynamic> mesaj) =>
     soket.add(jsonEncode(mesaj));
 
-/// Her hücreye "<kod>\n" basan, başarılı bir çalışma.
+/// Her hücrenin kodunu stdout çıktısı olarak geri veren, başarılı bir çalışma.
 FutureOr<void> _basariliCalisma(WebSocket soket, Map<String, dynamic> mesaj) {
   if (mesaj['tur'] != 'calistir') return null;
   final id = mesaj['istekId'];
