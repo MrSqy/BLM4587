@@ -7,6 +7,8 @@ import 'ekranlar/indirilen_dersler_ekrani.dart';
 import 'ekranlar/kaydedilen_dersler_ekrani.dart';
 import 'ekranlar/ders_ilerlemesi_ekrani.dart';
 import 'ekranlar/notebook_goruntuleyici_ekrani.dart';
+import 'ekranlar/notebook_oturumu_ekrani.dart';
+import 'ekranlar/yonetim_ekrani.dart';
 import 'ekranlar/oturum_formu_ekrani.dart';
 
 // İsimli rotalar. Yeni bir sayfa eklerken adını buraya sabit olarak yazıp
@@ -21,6 +23,8 @@ class Rotalar {
   static const String giris = '/giris';
   static const String kayit = '/kayit';
   static const String ornekNotebook = '/notebook';
+  static const String notebookOturumu = '/notebook-oturumu';
+  static const String yonetim = '/yonetim';
 
   static final Map<String, WidgetBuilder> tablo = {
     anaIskelet: (context) => const AnaIskelet(),
@@ -31,6 +35,8 @@ class Rotalar {
     hakkinda: (context) => const HakkindaEkrani(),
     giris: (context) => const OturumFormuEkrani(),
     kayit: (context) => const OturumFormuEkrani(kayit: true),
+    yonetim: (context) => const YonetimEkrani(),
+    notebookOturumu: (context) => const NotebookOturumuEkrani(),
     ornekNotebook: (context) => const OrnekNotebookEkrani(),
   };
 }

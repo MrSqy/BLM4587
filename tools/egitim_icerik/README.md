@@ -122,6 +122,10 @@ Mevcut listeleme ve dışa aktarım JSON'u (`semaSurumu: 1`) korunur; yükleme a
 bundan ayrı **`surum: 2`** paketi oluşturur. Eski pytest içeriği için açıkça
 `--surum 1` kullanılabilir; v2 dersi v1 ile güncellemek backend'de de yasaktır.
 
+### Artımlı yükleme
+
+`yukle` komutuna `--artimli` ekleyin. Araç, 6. hafta web API’sinde yönetici oturumuyla seçili dersleri karşılaştırır. Yalnız yeni veya farklı dersler yükleme paketine girer. Değişen bir dersin görev listesi bütünüyle gönderilir. Bütün dersler aynıysa kayıt isteği atlanır. `--dry-run` çevrimdışı planı üretir ve sunucu karşılaştırması gerçek çalıştırmada yapılır. Var olan kısmi aktarım ve v2 geçiş seçenekleri uygulanır.
+
 ### Önce yalnız PY-01 dry-run
 
 Paket klasöründe:

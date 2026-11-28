@@ -43,6 +43,12 @@ Dosyalar uygulamanın cihazdaki alanında sunucu ve hesap bazında `.ipynb` olar
 
 Kopyalar sunucu ve hesap bazında saklanır. Misafir yalnız misafire açık dersi indirebilir. Korumalı kopyalar aynı hesaba ait geçerli oturumla açılır.
 
+## Ders yönetimi ve notebook bağlantısı
+
+- **Profil → Ders yönetimi** yönetici hesabında görünür. Dersin işlem menüsünden görev yönetimini açın. Görevi pasifleştirmek öğrenci listesinden kaldırır ve eski gönderim bağlantılarını korur.
+- **Profil → Notebook oturumu** ekranında kayıtlı bir notebook seçebilir veya boş oturum açabilirsiniz. Bağlantı durumunu ekran gösterir. Oturum kapanınca veya hesaptan çıkınca bağlantı kapanır.
+- İçerik aracındaki `yukle --artimli` seçeneği seçili dersleri sunucuyla karşılaştırır ve yeni veya değişmiş derslerin tam görev listesini yükler. Ayrıntılar için [içerik aracı README’si](tools/egitim_icerik/README.md).
+
 ## 3. hafta: mobil API, oturum ve kod çalışması
 
 - Sade lacivert açık/koyu tema; Eğitimler, Profil, giriş/kayıt ve ders/kod ekranları.

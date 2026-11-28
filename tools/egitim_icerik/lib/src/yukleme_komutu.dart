@@ -9,6 +9,7 @@ const yuklemeYardimi = '''Yükleme:
   --surum 2                  Varsayılan v2 görev sözleşmesi; eski pytest için 1.
   --kismi-aktarimi-onayla     Eksik alanlar raporlandıktan sonra kısmi aktarımı kabul eder.
   --v2-gecisini-onayla       DB yedeği sonrası mevcut dersin açık v2 dönüşümü.
+  --artimli                  Yalnız sunucuda yeni veya farklı dersleri tam görev listesiyle yükler.
   --zaman-asimi <saniye>      1–120; varsayılan 20.
 Gerçek yükleme yalnız loopback adreslere yapılır. EGITIM_EPOSTA/EGITIM_SIFRE gerekir.
 Dry-run hiçbir HTTP isteği göndermez. Veri kaybı varsayılan olarak engellenir.''';
@@ -27,6 +28,7 @@ Future<int> yuklemeKomutu(
       final ad = args[i];
       if ({
         '--dry-run',
+        '--artimli',
         '--kismi-aktarimi-onayla',
         '--v2-gecisini-onayla',
       }.contains(ad)) {
@@ -97,6 +99,9 @@ Future<int> yuklemeKomutu(
     cikti(
       'İşlem: kategori kısaltması / ders kodu / görev numarası ile ekle-güncelle; kimlikler sunucuda üretilir, silme yok.',
     );
+    if (bayraklar.contains('--artimli')) {
+      cikti('Artımlı karşılaştırma gerçek çalıştırmada sunucuda yapılır.');
+    }
     if (bayraklar.contains('--dry-run')) {
       cikti(
         'DRY-RUN: HTTP isteği yok; sunucudaki mevcut kod/test alanları ve oturum kontrol edilmedi.',
@@ -136,6 +141,7 @@ Future<int> yuklemeKomutu(
             eposta: env['EGITIM_EPOSTA'] ?? '',
             sifre: env['EGITIM_SIFRE'] ?? '',
             kayipOnayi: bayraklar.contains('--kismi-aktarimi-onayla'),
+            artimli: bayraklar.contains('--artimli'),
             v2GecisOnayi: bayraklar.contains('--v2-gecisini-onayla'),
           );
       cikti(

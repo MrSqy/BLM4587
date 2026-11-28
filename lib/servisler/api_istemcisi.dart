@@ -50,6 +50,7 @@ class ApiIstemcisi {
     String yol, {
     Map<String, dynamic>? veri,
     bool kimlik = true,
+    String? metot,
     Duration? zamanAsimi,
   }) async {
     _adresiDogrula();
@@ -60,7 +61,49 @@ class ApiIstemcisi {
         !uri.path.startsWith(adres.path)) {
       throw const ApiHatasi('Geçersiz API yolu.');
     }
-    return _iste(uri, veri: veri, kimlik: kimlik, sure: zamanAsimi);
+    return _iste(
+      uri,
+      veri: veri,
+      kimlik: kimlik,
+      sure: zamanAsimi,
+      metot: metot,
+    );
+  }
+
+  Future<WebSocket> notebookBaglan({int? notebookId}) async {
+    _adresiDogrula();
+    final token = tokenOku?.call();
+    if (token == null) {
+      throw const ApiHatasi('Devam etmek için giriş yapın.', 401);
+    }
+    final uri = adres
+        .resolve('notebook-oturumu')
+        .replace(
+          scheme: adres.scheme == 'https' ? 'wss' : 'ws',
+          queryParameters: notebookId == null
+              ? null
+              : {'notebookId': '$notebookId'},
+        );
+    final baglanti = _NotebookHttpIstemcisi();
+    try {
+      return await WebSocket.connect(
+        uri.toString(),
+        headers: {HttpHeaders.authorizationHeader: 'Bearer $token'},
+        compression: CompressionOptions.compressionOff,
+        customClient: baglanti,
+      ).timeout(zamanAsimi);
+    } on WebSocketException catch (e) {
+      if (e.httpStatusCode == 401 && token == tokenOku?.call()) {
+        await oturumGecersiz?.call();
+      }
+      throw ApiHatasi(_mesaj(null, e.httpStatusCode ?? 0), e.httpStatusCode);
+    } on TimeoutException {
+      throw const ApiHatasi('Notebook sunucusu zamanında yanıt vermedi.');
+    } on SocketException {
+      throw const ApiHatasi('Notebook sunucusuna ulaşılamıyor.');
+    } finally {
+      baglanti.kapat();
+    }
   }
 
   // Geçmiş, mobil önekinin dışında ama aynı backend adresindedir.
@@ -88,6 +131,7 @@ class ApiIstemcisi {
     Map<String, dynamic>? veri,
     required bool kimlik,
     Duration? sure,
+    String? metot,
   }) async {
     final token = kimlik ? tokenOku?.call() : null;
     final headers = <String, String>{
@@ -96,11 +140,14 @@ class ApiIstemcisi {
       if (token != null) 'Authorization': 'Bearer $token',
     };
     try {
-      final response =
-          await (veri == null
-                  ? istemci.get(uri, headers: headers)
-                  : istemci.post(uri, headers: headers, body: jsonEncode(veri)))
-              .timeout(sure ?? zamanAsimi);
+      final istek = http.Request(metot ?? (veri == null ? 'GET' : 'POST'), uri)
+        ..headers.addAll(headers)
+        ..followRedirects = false;
+      if (veri != null) istek.body = jsonEncode(veri);
+      final response = await istemci
+          .send(istek)
+          .then(http.Response.fromStream)
+          .timeout(sure ?? zamanAsimi);
       dynamic body;
       try {
         body = response.body.isEmpty
@@ -179,6 +226,21 @@ class ApiIstemcisi {
       _ => 'İşlem tamamlanamadı. Lütfen tekrar deneyin.',
     };
   }
+}
+
+// WebSocket.connect yalnızca openUrl kullanır. Yönlendirmede kimlik bilgisini
+// başka bir adrese göndermeden el sıkışmasını sonlandır.
+class _NotebookHttpIstemcisi implements HttpClient {
+  final _istemci = HttpClient();
+
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async =>
+      (await _istemci.openUrl(method, url))..followRedirects = false;
+
+  void kapat() => _istemci.close(force: true);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final apiIstemcisi = ApiIstemcisi();

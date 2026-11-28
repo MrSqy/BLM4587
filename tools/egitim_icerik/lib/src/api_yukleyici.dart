@@ -85,17 +85,23 @@ class ApiBaglantisi {
 
 class YuklemeSonucu {
   final List<String> dogrulanan = [];
+  final List<String> degismeyen = [];
   final List<String> bekleyen;
   bool kayitOnaylandi = false;
   bool aktarimIstegiDenendi = false;
   String? hata;
   YuklemeSonucu(this.bekleyen);
   bool get basarili => hata == null && bekleyen.isEmpty;
-  String get ozet =>
-      'Aktarım POST: ${aktarimIstegiDenendi ? 'denendi' : 'gönderilmedi'}. '
-      'Sunucu kaydı: ${kayitOnaylandi ? 'paket kaydedildi' : 'doğrulanmadı'}. '
-      'Geri okunarak doğrulanan: ${dogrulanan.isEmpty ? 'yok' : dogrulanan.join(', ')}. '
-      'Tamamlanmayan/doğrulanamayan: ${bekleyen.isEmpty ? 'yok' : bekleyen.join(', ')}.';
+  String get ozet {
+    if (basarili && !aktarimIstegiDenendi && degismeyen.isNotEmpty) {
+      return 'Değişmeyen: ${degismeyen.join(', ')}. Aktarım POST: gönderilmedi.';
+    }
+    return 'Aktarım POST: ${aktarimIstegiDenendi ? 'denendi' : 'gönderilmedi'}. '
+        'Sunucu kaydı: ${kayitOnaylandi ? 'paket kaydedildi' : 'doğrulanmadı'}. '
+        '${degismeyen.isEmpty ? '' : 'Değişmeyen: ${degismeyen.join(', ')}. '}'
+        'Geri okunarak doğrulanan: ${dogrulanan.isEmpty ? 'yok' : dogrulanan.join(', ')}. '
+        'Tamamlanmayan/doğrulanamayan: ${bekleyen.isEmpty ? 'yok' : bekleyen.join(', ')}.';
+  }
 }
 
 class IcerikYukleyici {
@@ -266,6 +272,9 @@ class IcerikYukleyici {
         );
       }
     }
+  }
+
+  Future<void> _kategorileriKoru(YuklemePlani plan) async {
     final yanit = await _istek('GET', 'api/mobil/kategoriler');
     _durum(yanit, 'Kategori okuma');
     final kategoriler = (_json(yanit) as List).cast<Map<String, dynamic>>();
@@ -414,12 +423,54 @@ class IcerikYukleyici {
     }
   }
 
+  Future<YuklemePlani> _farkiAl(
+    YuklemePlani plan,
+    Map<String, String> basliklar,
+    YuklemeSonucu sonuc,
+  ) async {
+    final yanit = await _istek(
+      'POST',
+      'api/icerik/fark',
+      basliklar: basliklar,
+      govde: jsonEncode(plan.paket),
+    );
+    _durum(yanit, 'Artımlı karşılaştırma');
+    final fark = (_json(yanit) as Map)['degisenDersler'];
+    if (fark is! List ||
+        fark.any((d) => d is! String || !sonuc.bekleyen.contains(d)) ||
+        fark.toSet().length != fark.length) {
+      throw YuklemeHatasi('Sunucu değişen ders kodlarını doğrulayamadı.');
+    }
+    final degisenler = fark.toSet();
+    sonuc.degismeyen.addAll(
+      sonuc.bekleyen.where((kod) => !degisenler.contains(kod)),
+    );
+    sonuc.bekleyen.removeWhere((kod) => !degisenler.contains(kod));
+    final kategoriler = <Map<String, dynamic>>[];
+    for (final kategori
+        in (plan.paket['kategoriler'] as List).cast<Map<String, dynamic>>()) {
+      final dersler = (kategori['egitimler'] as List)
+          .cast<Map<String, dynamic>>()
+          .where((ders) => degisenler.contains(ders['kod']))
+          .toList();
+      if (dersler.isNotEmpty) {
+        kategoriler.add({...kategori, 'egitimler': dersler});
+      }
+    }
+    return YuklemePlani(
+      {...plan.paket, 'kategoriler': kategoriler},
+      plan.kayiplar,
+      plan.uyarilar,
+    );
+  }
+
   Future<YuklemeSonucu> yukle(
     YuklemePlani plan, {
     required String eposta,
     required String sifre,
     bool kayipOnayi = false,
     bool v2GecisOnayi = false,
+    bool artimli = false,
   }) async {
     final sonuc = YuklemeSonucu(
       plan.dersler.map((d) => d['kod'] as String).toList(),
@@ -431,7 +482,8 @@ class IcerikYukleyici {
         );
       }
       if (plan.paket['surum'] == 2) await _v2SunucuyuDogrula();
-      await _mevcutKayitlariKoru(plan, v2GecisOnayi);
+      if (!artimli) await _mevcutKayitlariKoru(plan, v2GecisOnayi);
+      await _kategorileriKoru(plan);
       await _giris(eposta, sifre);
       final csrf = await _istek('GET', 'api/icerik/antiforgery');
       _durum(csrf, 'Yönetici CSRF tokenı');
@@ -439,14 +491,20 @@ class IcerikYukleyici {
       if (token is! String || token.isEmpty) {
         throw YuklemeHatasi('CSRF tokenı geçersiz.');
       }
+      final basliklar = {
+        'content-type': 'application/json; charset=utf-8',
+        'X-CSRF-TOKEN': token,
+      };
+      if (artimli) {
+        plan = await _farkiAl(plan, basliklar, sonuc);
+        if (sonuc.bekleyen.isEmpty) return sonuc;
+        await _mevcutKayitlariKoru(plan, v2GecisOnayi);
+      }
       sonuc.aktarimIstegiDenendi = true;
       final yanit = await _istek(
         'POST',
         'api/icerik/aktar',
-        basliklar: {
-          'content-type': 'application/json; charset=utf-8',
-          'X-CSRF-TOKEN': token,
-        },
+        basliklar: basliklar,
         govde: jsonEncode(plan.paket),
       );
       _durum(yanit, 'Toplu aktarım');

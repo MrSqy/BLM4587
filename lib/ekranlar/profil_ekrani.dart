@@ -110,6 +110,22 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
             onTap: () =>
                 Navigator.pushNamed(context, Rotalar.kaydedilenDersler),
           ),
+        if (oturumServisi.yonetici)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.admin_panel_settings_outlined),
+            title: const Text('Ders yönetimi'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.pushNamed(context, Rotalar.yonetim),
+          ),
+        if (oturumServisi.girisYapildi)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.link),
+            title: const Text('Notebook oturumu'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.pushNamed(context, Rotalar.notebookOturumu),
+          ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.description_outlined),
