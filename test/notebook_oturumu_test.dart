@@ -439,6 +439,51 @@ void main() {
     );
     expect(oturum.durum, NotebookOturumDurumu.kapali);
   });
+
+  test('oturum kapanınca geciken bağlantı çalışma göndermez', () async {
+    final soket = await WebSocket.connect(sunucu.adres.toString());
+    addTearDown(soket.close);
+    final baglanti = Completer<WebSocket>();
+    final oturum = NotebookOturumIstemcisi(
+      adres: sunucu.adres,
+      tokenOku: () => token,
+      baglayici: (_, _) => baglanti.future,
+    );
+    addTearDown(oturum.dispose);
+
+    final calisma = expectLater(
+      oturum.calistir(['1']),
+      throwsA(isA<NotebookOturumHatasi>()),
+    );
+    await oturum.kapat();
+    baglanti.complete(soket);
+
+    await calisma;
+    await soket.done.timeout(const Duration(seconds: 2));
+    expect(sunucu.alinanlar, isEmpty);
+  });
+
+  test('bağlantı zaman aşımından sonra gelen soket kapanır', () async {
+    final soket = await WebSocket.connect(sunucu.adres.toString());
+    addTearDown(soket.close);
+    final baglanti = Completer<WebSocket>();
+    final oturum = NotebookOturumIstemcisi(
+      adres: sunucu.adres,
+      tokenOku: () => token,
+      baglayici: (_, _) => baglanti.future,
+      baglanmaSuresi: const Duration(milliseconds: 50),
+    );
+    addTearDown(oturum.dispose);
+
+    await expectLater(
+      oturum.calistir(['1']),
+      throwsA(isA<NotebookOturumHatasi>()),
+    );
+    baglanti.complete(soket);
+
+    await soket.done.timeout(const Duration(seconds: 2));
+    expect(sunucu.alinanlar, isEmpty);
+  });
 }
 
 Future<void> _bekle(bool Function() kosul) async {

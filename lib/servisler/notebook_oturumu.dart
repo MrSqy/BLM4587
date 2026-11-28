@@ -125,6 +125,7 @@ class NotebookOturumIstemcisi extends ChangeNotifier
       throw const NotebookOturumHatasi('Çalıştırılacak kod hücresi yok.');
     }
     await _baglantiyiHazirla();
+    if (_kapatildi) throw const NotebookOturumHatasi('Oturum kapatıldı.');
     if (hucreler.length > _azamiHucre) {
       throw NotebookOturumHatasi(
         'Bir seferde en fazla $_azamiHucre kod hücresi çalıştırılabilir.',
@@ -160,14 +161,12 @@ class NotebookOturumIstemcisi extends ChangeNotifier
   @override
   Future<void> kapat() async {
     _kapatildi = true;
-    await _soket?.close(WebSocketStatus.normalClosure);
-    _baglantiyiKopar();
+    await _baglantiyiKopar();
   }
 
   @override
   void dispose() {
     _kapatildi = true;
-    _soket?.close(WebSocketStatus.normalClosure);
     _baglantiyiKopar(bildir: false);
     super.dispose();
   }
@@ -191,41 +190,43 @@ class NotebookOturumIstemcisi extends ChangeNotifier
     final hazir = Completer<void>();
     _hazir = hazir;
     _durumDegistir(NotebookOturumDurumu.baglaniyor);
+    var baglantiHazir = false;
     try {
-      final soket = await _baglan(adres, {
-        'Authorization': 'Bearer $token',
-      }).timeout(baglanmaSuresi);
-      _soket = soket;
-      _abonelik = soket.listen(
-        _mesajGeldi,
-        onDone: () => _baglantiKapandi(soket),
-        onError: (Object _) => _baglantiKapandi(soket),
-        cancelOnError: true,
-      );
+      await _baglan(adres, {'Authorization': 'Bearer $token'})
+          .then((soket) {
+            if (!identical(_hazir, hazir)) {
+              unawaited(soket.close(WebSocketStatus.normalClosure));
+              throw const NotebookOturumHatasi('Oturum kapatıldı.');
+            }
+            _soket = soket;
+            _abonelik = soket.listen(
+              _mesajGeldi,
+              onDone: () => _baglantiKapandi(soket),
+              onError: (Object _) => _baglantiKapandi(soket),
+              cancelOnError: true,
+            );
+          })
+          .timeout(baglanmaSuresi);
       await hazir.future.timeout(baglanmaSuresi);
+      baglantiHazir = true;
     } on WebSocketException catch (hata) {
-      _baglantiyiKopar();
       throw NotebookOturumHatasi(switch (hata.httpStatusCode) {
         401 => 'Oturumun süresi dolmuş olabilir. Yeniden giriş yapın.',
         429 => 'Çok sık istek gönderdiniz. Bir dakika sonra tekrar deneyin.',
         _ => 'Notebook oturumu açılamadı.',
       });
     } on TimeoutException {
-      _baglantiyiKopar();
       throw const NotebookOturumHatasi(
         'Sunucu zamanında yanıt vermedi. Tekrar deneyin.',
       );
     } on SocketException {
-      _baglantiyiKopar();
       throw const NotebookOturumHatasi(
         'Sunucuya ulaşılamıyor. Bağlantınızı kontrol edin.',
       );
     } on HttpException {
-      _baglantiyiKopar();
       throw const NotebookOturumHatasi('Notebook oturumu açılamadı.');
-    } on NotebookOturumHatasi {
-      _baglantiyiKopar();
-      rethrow;
+    } finally {
+      if (!baglantiHazir && identical(_hazir, hazir)) _baglantiyiKopar();
     }
   }
 
@@ -303,17 +304,21 @@ class NotebookOturumIstemcisi extends ChangeNotifier
     if (hazir != null && !hazir.isCompleted) hazir.completeError(hata);
   }
 
-  void _baglantiyiKopar({bool bildir = true}) {
+  Future<void> _baglantiyiKopar({bool bildir = true}) async {
     final calisma = _calisma;
+    final hazir = _hazir;
+    final kapanis = _soket?.close(WebSocketStatus.normalClosure);
     _abonelik?.cancel();
     _abonelik = null;
     _soket = null;
     _hazir = null;
     _calisma = null;
+    if (_kapatildi && hazir != null && !hazir.isCompleted) hazir.complete();
     calisma?.hata(
       const NotebookOturumHatasi('Notebook oturumu koptu. Tekrar deneyin.'),
     );
     if (bildir) _durumDegistir(NotebookOturumDurumu.kapali);
+    await kapanis;
   }
 
   void _gonder(Map<String, dynamic> mesaj) => _soket?.add(jsonEncode(mesaj));
