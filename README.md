@@ -35,6 +35,14 @@ flutter test
 Örnek notebook için bir kayıt ve bir taslak ayrı tutulur. Her kaydetme işlemi seçilen kopyayı günceller.
 Dosyalar uygulamanın cihazdaki alanında sunucu ve hesap bazında `.ipynb` olarak saklanır ve çevrimdışı açılabilir. Aynı hesapla dönüldüğünde mevcut taslak açılır.
 
+## İndirilen dersleri çevrimdışı okuma
+
+1. Bağlantı varken bir dersi açın ve üst çubuktaki **Çevrimdışı indir** düğmesine dokunun.
+2. **Eğitimler** sekmesinin üst çubuğundan **İndirilenler** ekranını açın.
+3. İndirilen dersin metnini, görev açıklamalarını ve başlangıç kodunu okuyun. Çalıştırma, test ve uzak görseller bağlantı gerektirir.
+
+Kopyalar sunucu ve hesap bazında saklanır. Misafir yalnız misafire açık dersi indirebilir. Korumalı kopyalar aynı hesaba ait geçerli oturumla açılır.
+
 ## 3. hafta: mobil API, oturum ve kod çalışması
 
 - Sade lacivert açık/koyu tema; Eğitimler, Profil, giriş/kayıt ve ders/kod ekranları.

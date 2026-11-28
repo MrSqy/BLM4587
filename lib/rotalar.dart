@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'ekranlar/ana_iskelet.dart';
 import 'ekranlar/ayarlar_ekrani.dart';
 import 'ekranlar/hakkinda_ekrani.dart';
+import 'ekranlar/indirilen_dersler_ekrani.dart';
 import 'ekranlar/kaydedilen_dersler_ekrani.dart';
 import 'ekranlar/ders_ilerlemesi_ekrani.dart';
 import 'ekranlar/notebook_goruntuleyici_ekrani.dart';
@@ -15,6 +16,7 @@ class Rotalar {
   static const String hakkinda = '/hakkinda';
   static const String ayarlar = '/ayarlar';
   static const String dersIlerlemesi = '/ders-ilerlemesi';
+  static const String indirilenler = '/indirilenler';
   static const String kaydedilenDersler = '/kaydedilen-dersler';
   static const String giris = '/giris';
   static const String kayit = '/kayit';
@@ -23,6 +25,7 @@ class Rotalar {
   static final Map<String, WidgetBuilder> tablo = {
     anaIskelet: (context) => const AnaIskelet(),
     dersIlerlemesi: (context) => const DersIlerlemesiEkrani(),
+    indirilenler: (context) => const IndirilenDerslerEkrani(),
     kaydedilenDersler: (context) => const KaydedilenDerslerEkrani(),
     ayarlar: (context) => const AyarlarEkrani(),
     hakkinda: (context) => const HakkindaEkrani(),
