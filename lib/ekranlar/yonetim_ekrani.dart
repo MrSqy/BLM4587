@@ -22,11 +22,16 @@ class _YonetimEkraniState extends State<YonetimEkrani> {
 
   Future<List<Map<String, dynamic>>> _yukle() async {
     if (!oturumServisi.yonetici) return [];
-    return (await apiIstemcisi.iste(_gorev ? _yol : 'egitimler') as List)
+    return (await oturumServisi.api.iste(_gorev ? _yol : 'egitimler') as List)
         .cast<Map<String, dynamic>>();
   }
 
-  void _yenile() => setState(() => _kayitlar = _yukle());
+  void _yenile() {
+    final istek = _yukle();
+    setState(() {
+      _kayitlar = istek;
+    });
+  }
 
   Future<void> _duzenle([Map<String, dynamic>? kayit]) async {
     final yenile = await Navigator.of(context).push<bool>(
@@ -62,7 +67,7 @@ class _YonetimEkraniState extends State<YonetimEkrani> {
     if (onay != true || !mounted || !oturumServisi.yonetici) return;
     setState(() => _siliyor = true);
     try {
-      await apiIstemcisi.iste('$_yol/${kayit['id']}', metot: 'DELETE');
+      await oturumServisi.api.iste('$_yol/${kayit['id']}', metot: 'DELETE');
       if (mounted) _yenile();
     } on ApiHatasi catch (e) {
       if (mounted) {
@@ -214,11 +219,12 @@ class _YonetimFormuState extends State<_YonetimFormu> {
   Future<void> _yukle() async {
     var kayit = widget.kayit ?? <String, dynamic>{};
     if (!_gorev) {
-      _kategoriler = (await apiIstemcisi.iste('kategoriler') as List)
+      _kategoriler = (await oturumServisi.api.iste('kategoriler') as List)
           .cast<Map<String, dynamic>>();
       if (_id != null) {
         kayit =
-            await apiIstemcisi.iste('$_dersYolu/$_id') as Map<String, dynamic>;
+            await oturumServisi.api.iste('$_dersYolu/$_id')
+                as Map<String, dynamic>;
       }
       _kategori = kayit['kategoriId'] as int?;
     } else {
@@ -326,7 +332,7 @@ class _YonetimFormuState extends State<_YonetimFormu> {
       _hata = null;
     });
     try {
-      await apiIstemcisi.iste(
+      await oturumServisi.api.iste(
         _id == null ? kok : '$kok/$_id',
         veri: veri,
         metot: _id == null ? 'POST' : 'PUT',
