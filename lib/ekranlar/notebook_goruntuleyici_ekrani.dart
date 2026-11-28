@@ -7,6 +7,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import '../modeller/notebook.dart';
 import '../modeller/notebook_duzenleyici.dart';
 import '../servisler/notebook_depolama.dart';
+import '../servisler/notebook_oturumu.dart';
 import '../servisler/oturum_servisi.dart';
 import 'notebook_ciktilari.dart';
 import 'notebook_hucre_duzenleyici.dart';
@@ -17,7 +18,15 @@ class OrnekNotebookEkrani extends StatefulWidget {
 
   final NotebookDepolama? depolama;
 
-  const OrnekNotebookEkrani({super.key, this.yukleyici, this.depolama});
+  /// Testler sahte çalıştırıcı verir; verilmezse API'deki notebook oturumu kullanılır.
+  final NotebookCalistirici? calistirici;
+
+  const OrnekNotebookEkrani({
+    super.key,
+    this.yukleyici,
+    this.depolama,
+    this.calistirici,
+  });
 
   @override
   State<OrnekNotebookEkrani> createState() => _OrnekNotebookEkraniState();
@@ -30,6 +39,14 @@ class _OrnekNotebookEkraniState extends State<OrnekNotebookEkrani> {
   String? _hesap;
   (NotebookBelgesi, NotebookYerelKopya)? _acilan;
   Key _editorAnahtari = UniqueKey();
+  NotebookOturumIstemcisi? _istemci;
+
+  NotebookCalistirici get _calistirici =>
+      widget.calistirici ??
+      (_istemci ??= NotebookOturumIstemcisi(
+        adres: NotebookOturumIstemcisi.adresiTuret(_oturum.api.adres),
+        tokenOku: () => _oturum.token,
+      ));
 
   @override
   void initState() {
@@ -63,6 +80,9 @@ class _OrnekNotebookEkraniState extends State<OrnekNotebookEkrani> {
     final yeniHesap = _oturum.kullaniciId;
     if (yeniHesap == _hesap) return;
     ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
+    // Açık oturum eski hesabın token'ıyla kurulmuştu.
+    _istemci?.dispose();
+    _istemci = null;
     setState(() {
       _hesap = yeniHesap;
       _acilan = null;
@@ -74,6 +94,7 @@ class _OrnekNotebookEkraniState extends State<OrnekNotebookEkrani> {
   @override
   void dispose() {
     if (widget.depolama == null) _oturum.removeListener(_oturumDegisti);
+    _istemci?.dispose();
     super.dispose();
   }
 
@@ -101,6 +122,7 @@ class _OrnekNotebookEkraniState extends State<OrnekNotebookEkrani> {
             },
             depolama: _depolama,
             yerelKopyayiGoster: _yerelKopyayiGoster,
+            calistirici: _calistirici,
           );
         }
         return Scaffold(
@@ -127,12 +149,16 @@ class NotebookGoruntuleyiciEkrani extends StatefulWidget {
   final NotebookDepolama? depolama;
   final void Function(NotebookBelgesi, NotebookYerelKopya)? yerelKopyayiGoster;
 
+  /// Verilirse kod hücreleri API'deki notebook oturumunda çalıştırılabilir (6.3).
+  final NotebookCalistirici? calistirici;
+
   const NotebookGoruntuleyiciEkrani({
     super.key,
     required this.notebook,
     this.baslik = 'Notebook',
     this.depolama,
     this.yerelKopyayiGoster,
+    this.calistirici,
   });
 
   @override
@@ -162,6 +188,11 @@ class _NotebookGoruntuleyiciEkraniState
   bool _duzenleme = false;
   bool _islemSuruyor = false;
   int _kaydedilenSurum = 0;
+
+  /// Çalışan hücrelerin anahtarları; boşsa çalışma yok.
+  Set<int> _calisanlar = const {};
+
+  bool get _calisiyor => _calisanlar.isNotEmpty;
 
   bool get _kaydedilmemis => _duzenleyici.degisiklikSurumu != _kaydedilenSurum;
 
@@ -241,7 +272,9 @@ class _NotebookGoruntuleyiciEkraniState
           builder: (context) => AlertDialog(
             title: const Text('Değişiklikler kaybolacak'),
             content: Text(
-              cikis ? 'Kaydedilmemiş düzenlemeler var. Çıkmak istiyor musun?' : 'Kaydedilmemiş düzenlemeler var. Yine de bu kopyayı açmak istiyor musun?',
+              cikis
+                  ? 'Kaydedilmemiş düzenlemeler var. Çıkmak istiyor musun?'
+                  : 'Kaydedilmemiş düzenlemeler var. Yine de bu kopyayı açmak istiyor musun?',
             ),
             actions: [
               TextButton(
@@ -318,6 +351,70 @@ class _NotebookGoruntuleyiciEkraniState
     }
   }
 
+  /// [hedef] kod hücresini çalıştırır. Her çalışma yeni bir çekirdekte başladığı için
+  /// hedefe kadar olan kod hücreleri de sırayla gönderilir; yalnız hedefin çıktısı güncellenir.
+  /// [hedef] verilmezse bütün kod hücreleri çalışır ve hepsinin çıktısı yenilenir.
+  Future<void> _calistir({int? hedef}) async {
+    final calistirici = widget.calistirici;
+    if (calistirici == null || _calisiyor || _islemSuruyor) return;
+    FocusScope.of(context).unfocus();
+
+    final hucreler = _duzenleyici.hucreler;
+    final son = hedef ?? hucreler.length - 1;
+    final kodlar = [
+      for (var i = 0; i <= son; i++)
+        if (hucreler[i] is KodHucresi) i,
+    ];
+    if (kodlar.isEmpty) {
+      _bildir('Çalıştırılacak kod hücresi yok.');
+      return;
+    }
+    if (kodlar.length > calistirici.azamiHucre) {
+      _bildir(
+        'Bir seferde en fazla ${calistirici.azamiHucre} kod hücresi çalıştırılabilir.',
+      );
+      return;
+    }
+
+    // Hücreler çalışırken taşınabilir; sonuçlar indekse değil anahtara yazılır.
+    final anahtarlar = [for (final i in kodlar) _duzenleyici.anahtar(i)];
+    final guncellenecek = hedef == null
+        ? anahtarlar.toSet()
+        : {_duzenleyici.anahtar(hedef)};
+    setState(() => _calisanlar = guncellenecek);
+    try {
+      final sonuc = await calistirici.calistir(
+        [for (final i in kodlar) hucreler[i].kaynak],
+        hucreGeldi: (sira, hucreSonucu) {
+          if (!mounted || !guncellenecek.contains(anahtarlar[sira])) return;
+          final indeks = _duzenleyici.anahtarIndeksi(anahtarlar[sira]);
+          if (indeks < 0 || _duzenleyici.hucreler[indeks] is! KodHucresi) {
+            return;
+          }
+          _duzenleyici.ciktilariGuncelle(
+            indeks,
+            hucreSonucu.ciktilar,
+            sira + 1,
+          );
+        },
+      );
+      if (!mounted) return;
+      final hataliSira = sonuc.hucreler.indexWhere((h) => h.durum == 'error');
+      final mesaj =
+          sonuc.aciklama ??
+          (hedef != null &&
+                  hataliSira >= 0 &&
+                  hataliSira < sonuc.hucreler.length - 1
+              ? 'Önceki kod hücrelerinden biri (${hataliSira + 1}. kod hücresi) hata verdi.'
+              : null);
+      if (mesaj != null) _bildir(mesaj);
+    } on NotebookOturumHatasi catch (hata) {
+      if (mounted) _bildir(hata.mesaj);
+    } finally {
+      if (mounted) setState(() => _calisanlar = const {});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -331,12 +428,27 @@ class _NotebookGoruntuleyiciEkraniState
         return PopScope(
           canPop: !_kaydedilmemis && !_islemSuruyor,
           onPopInvokedWithResult: (didPop, _) {
+            if (didPop && _calisiyor) widget.calistirici?.durdur();
             if (!didPop && !_islemSuruyor) _cikisiOnayla();
           },
           child: Scaffold(
             appBar: AppBar(
               title: Text(widget.baslik),
               actions: [
+                if (widget.calistirici != null)
+                  _calisiyor
+                      ? IconButton(
+                          key: const ValueKey('calismayiDurdur'),
+                          tooltip: 'Çalışmayı durdur',
+                          onPressed: () => widget.calistirici!.durdur(),
+                          icon: const Icon(Icons.stop_circle_outlined),
+                        )
+                      : IconButton(
+                          key: const ValueKey('tumunuCalistir'),
+                          tooltip: 'Tüm kod hücrelerini çalıştır',
+                          onPressed: _islemSuruyor ? null : () => _calistir(),
+                          icon: const Icon(Icons.play_circle_outline),
+                        ),
                 IconButton(
                   key: const ValueKey('notebookDuzenle'),
                   tooltip: _duzenleme ? 'Düzenlemeyi bitir' : 'Düzenle',
@@ -372,7 +484,8 @@ class _NotebookGoruntuleyiciEkraniState
             body: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_islemSuruyor && ModalRoute.isCurrentOf(context) == true)
+                if ((_islemSuruyor || _calisiyor) &&
+                    ModalRoute.isCurrentOf(context) == true)
                   const LinearProgressIndicator(),
                 if (_kaydedilmemis)
                   Container(
@@ -421,6 +534,18 @@ class _NotebookGoruntuleyiciEkraniState
                               KodHucresi hucre => _KodHucresiKarti(
                                 key: ValueKey('kod_$indeks'),
                                 hucre: hucre,
+                                calisiyor: _calisanlar.contains(
+                                  _duzenleyici.anahtar(indeks),
+                                ),
+                                calistir:
+                                    widget.calistirici == null ||
+                                        _calisiyor ||
+                                        _islemSuruyor
+                                    ? null
+                                    : () => _calistir(hedef: indeks),
+                                calistirAnahtari: widget.calistirici == null
+                                    ? null
+                                    : ValueKey('calistir_$indeks'),
                               ),
                               _ => const SizedBox.shrink(),
                             };
@@ -511,12 +636,23 @@ class _MarkdownHucresiKarti extends StatelessWidget {
 
 class _KodHucresiKarti extends StatelessWidget {
   final KodHucresi hucre;
+  final bool calisiyor;
+  final VoidCallback? calistir;
+  final Key? calistirAnahtari;
 
-  const _KodHucresiKarti({super.key, required this.hucre});
+  const _KodHucresiKarti({
+    super.key,
+    required this.hucre,
+    this.calisiyor = false,
+    this.calistir,
+    this.calistirAnahtari,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final calistirma = hucre.calistirmaSayisi == null
+    final calistirma = calisiyor
+        ? 'Çalışıyor…'
+        : hucre.calistirmaSayisi == null
         ? 'Çalıştırılmadı'
         : 'Çalıştırma [${hucre.calistirmaSayisi}]';
     final renkler = Theme.of(context).colorScheme;
@@ -533,7 +669,20 @@ class _KodHucresiKarti extends StatelessWidget {
               children: [
                 const Icon(Icons.code, size: 18),
                 const SizedBox(width: 8),
-                Text(calistirma),
+                Expanded(child: Text(calistirma)),
+                if (calisiyor)
+                  const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else if (calistirAnahtari != null)
+                  IconButton(
+                    key: calistirAnahtari,
+                    tooltip: 'Hücreyi çalıştır',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: calistir,
+                    icon: const Icon(Icons.play_arrow),
+                  ),
               ],
             ),
           ),
@@ -543,8 +692,10 @@ class _KodHucresiKarti extends StatelessWidget {
             child: SelectionArea(
               child: Text(
                 hucre.kaynak,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(fontFamily: 'monospace', height: 1.5),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontFamily: 'monospace',
+                  height: 1.5,
+                ),
               ),
             ),
           ),
