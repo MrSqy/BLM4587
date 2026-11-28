@@ -114,6 +114,21 @@ class NotebookDuzenleyici extends ChangeNotifier {
     _degistir();
   }
 
+  /// 6.3: Kod hücresinin çıktılarını çalıştırma sonucuyla değiştirir.
+  void ciktilariGuncelle(
+    int indeks,
+    List<NotebookCiktisi> ciktilar,
+    int? calistirmaSayisi,
+  ) {
+    RangeError.checkValidIndex(indeks, _hucreler, 'indeks');
+    final hucre = _hucreler[indeks];
+    if (hucre is! KodHucresi) {
+      throw ArgumentError.value(indeks, 'indeks', 'Kod hücresi değil.');
+    }
+    _hucreler[indeks] = hucre.ciktilarIle(ciktilar, calistirmaSayisi);
+    _degistir();
+  }
+
   void _degistir() {
     _degisiklikSurumu++;
     notifyListeners();
