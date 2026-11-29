@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../rotalar.dart';
 import 'ana_sayfa.dart';
 import 'egitimler_ekrani.dart';
 import 'ilerleme_ekrani.dart';
@@ -29,7 +30,18 @@ class _AnaIskeletState extends State<AnaIskelet> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(_basliklar[_seciliIndeks])),
+      appBar: AppBar(
+        title: Text(_basliklar[_seciliIndeks]),
+        actions: [
+          if (_seciliIndeks == 1)
+            IconButton(
+              tooltip: 'İndirilenler',
+              icon: const Icon(Icons.download_done),
+              onPressed: () =>
+                  Navigator.pushNamed(context, Rotalar.indirilenler),
+            ),
+        ],
+      ),
       body: IndexedStack(
         index: _seciliIndeks,
         children: [
