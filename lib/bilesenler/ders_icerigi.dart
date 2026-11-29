@@ -11,8 +11,14 @@ import 'package:markdown/markdown.dart' as md;
 class DersIcerigi extends StatefulWidget {
   final String metin;
   final Future<bool> Function(String href)? onDersIciBaglanti;
+  final bool cevrimdisi;
 
-  const DersIcerigi({super.key, required this.metin, this.onDersIciBaglanti});
+  const DersIcerigi({
+    super.key,
+    required this.metin,
+    this.onDersIciBaglanti,
+    this.cevrimdisi = false,
+  });
 
   @override
   State<DersIcerigi> createState() => DersIcerigiState();
@@ -139,9 +145,8 @@ class DersIcerigiState extends State<DersIcerigi>
   }
 
   void _bildir(String mesaj) {
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(mesaj)));
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(mesaj)));
   }
 
   @override
@@ -170,7 +175,13 @@ class DersIcerigiState extends State<DersIcerigi>
     selectable: true,
     styleSheet: stil,
     imageDirectory: null,
-    imageBuilder: null,
+    imageBuilder: widget.cevrimdisi
+        ? (_, _, alt) => Text(
+            alt == null || alt.isEmpty
+                ? 'Görsel çevrimdışı kullanılamıyor.'
+                : '$alt (çevrimdışı)',
+          )
+        : null,
     checkboxBuilder: null,
     bulletBuilder: null,
     builders: builders,
@@ -214,9 +225,8 @@ class DersIcerigiState extends State<DersIcerigi>
         header: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: _olusturucu(
-            stil.copyWith(p: yaziStili),
-          ).build([md.Element('p', element.children)]),
+          children: _olusturucu(stil.copyWith(p: yaziStili))
+              .build([md.Element('p', element.children)]),
         ),
       ),
     );

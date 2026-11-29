@@ -49,6 +49,7 @@ class SahteApi {
   bool v2Destegi = true, bozukKontrol = false;
   final pasifGorevler = <String, List<Map<String, dynamic>>>{};
   String? bozukDers;
+  List<String>? degisenDersler;
   Map<String, dynamic>? sonPaket;
   int get aktarimSayisi =>
       istekler.where((s) => s == 'POST /api/icerik/aktar').length;
@@ -138,6 +139,11 @@ class SahteApi {
     if (yol == '/api/icerik/antiforgery') {
       return json({'token': 'csrf-token'}, durum: csrfDurum);
     }
+    if (yol == '/api/icerik/fark' && degisenDersler != null) {
+      expect(metot, 'POST');
+      expect(basliklar['X-CSRF-TOKEN'], 'csrf-token');
+      return json({'degisenDersler': degisenDersler});
+    }
     if (yol == '/api/icerik/aktar') {
       expect(basliklar['X-CSRF-TOKEN'], 'csrf-token');
       sonPaket = jsonDecode(govde!) as Map<String, dynamic>;
@@ -225,6 +231,57 @@ Future<YuklemeSonucu> calistir(
 );
 
 void main() {
+  test(
+    'artımlı aktarım yalnız değişen dersin tüm görev listesini gönderir',
+    () async {
+      final api = SahteApi()..degisenDersler = ['PY-02'];
+      final yukleyici = IcerikYukleyici(
+        Uri.parse('http://127.0.0.1:5080/'),
+        api.cevap,
+      );
+      final paket = plan(sayi: 2);
+      (paket.dersler.last['gorevler'] as List).add({
+        'no': 2,
+        'baslik': 'İkinci görev',
+        'aciklama': 'Açıklama',
+      });
+      Future<YuklemeSonucu> yukle() => yukleyici.yukle(
+        paket,
+        eposta: 'yonetici@example.test',
+        sifre: 'test-parolasi',
+        artimli: true,
+      );
+      final sonuc = await yukle();
+      expect(sonuc.hata, isNull);
+      expect(sonuc.dogrulanan, ['PY-02']);
+      expect(sonuc.degismeyen, ['PY-01']);
+      expect(api.aktarimSayisi, 1);
+      expect(api.kayitlar.keys, ['PY-02']);
+      expect(api.kayitlar['PY-02']!['gorevler'], hasLength(2));
+      api.degisenDersler = [];
+      final ayni = await yukle();
+      expect(ayni.basarili, isTrue);
+      expect(ayni.degismeyen, ['PY-01', 'PY-02']);
+      expect(api.aktarimSayisi, 1);
+    },
+  );
+
+  test('artımlı aktarım beklenmeyen ders kodunda yazmayı durdurur', () async {
+    final api = SahteApi()..degisenDersler = ['PY-99'];
+    final sonuc =
+        await IcerikYukleyici(
+          Uri.parse('http://127.0.0.1:5080/'),
+          api.cevap,
+        ).yukle(
+          plan(),
+          eposta: 'yonetici@example.test',
+          sifre: 'test-parolasi',
+          artimli: true,
+        );
+    expect(sonuc.basarili, isFalse);
+    expect(api.aktarimSayisi, 0);
+  });
+
   test(
     'DTO iç içedir; geçici kimlikler gönderilmez, kategori bilgileri korunur',
     () async {

@@ -1,5 +1,7 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
+
 import '../bilesenler/ders_icerigi.dart';
 import '../modeller/egitim.dart';
 import '../modeller/gorev.dart';
@@ -7,6 +9,7 @@ import '../modeller/gorev_sonucu.dart';
 import '../rotalar.dart';
 import '../servisler/api_istemcisi.dart';
 import '../servisler/egitim_servisi.dart';
+import '../servisler/indirilen_ders_deposu.dart';
 import '../servisler/oturum_servisi.dart';
 import 'ders_notu_ekrani.dart';
 
@@ -14,7 +17,14 @@ class DersEkrani extends StatefulWidget {
   final Egitim ozet;
   final EgitimServisi? servis;
   final ApiIstemcisi? api;
-  const DersEkrani({super.key, required this.ozet, this.servis, this.api});
+  final IndirilenDersDeposu indirilenler;
+  const DersEkrani({
+    super.key,
+    required this.ozet,
+    this.servis,
+    this.api,
+    this.indirilenler = const IndirilenDersDeposu(),
+  });
   @override
   State<DersEkrani> createState() => _DersEkraniState();
 }
@@ -55,6 +65,7 @@ class _DersEkraniState extends State<DersEkrani> {
       _girisGerekli = false,
       _testSonucu = false;
   int _istek = 0;
+  bool _indiriliyor = false;
   @override
   void initState() {
     super.initState();
@@ -192,6 +203,25 @@ class _DersEkraniState extends State<DersEkrani> {
     }
   }
 
+  Future<void> _indir(Egitim ders) async {
+    final hesap = _oturum.kullaniciId;
+    final sunucu = _oturum.api.adres.toString();
+    final istek = _istek;
+    setState(() => _indiriliyor = true);
+    var mesaj = 'Ders çevrimdışı okumaya hazır.';
+    try {
+      await widget.indirilenler.indir(sunucu, hesap, ders);
+    } catch (_) {
+      mesaj = 'Ders indirilemedi. Tekrar dene.';
+    } finally {
+      if (mounted) setState(() => _indiriliyor = false);
+    }
+    if (mounted && istek == _istek && hesap == _oturum.kullaniciId) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mesaj)));
+    }
+  }
+
   @override
   void dispose() {
     _oturum.removeListener(_oturumDegisti);
@@ -208,6 +238,12 @@ class _DersEkraniState extends State<DersEkrani> {
       appBar: AppBar(
         title: Text(widget.ozet.kod),
         actions: [
+          if (_ders case final ders?)
+            IconButton(
+              tooltip: 'Çevrimdışı indir',
+              icon: const Icon(Icons.download_outlined),
+              onPressed: _indiriliyor ? null : () => _indir(ders),
+            ),
           if (_ders != null && !_yukleniyor)
             IconButton(
               tooltip: 'Ders notu ve yer imi',

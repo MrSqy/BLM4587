@@ -28,7 +28,7 @@ class YerelDosyaDeposu {
   Future<List<File>> dosyalariListele(
     String klasor,
     String sunucu,
-    String hesap,
+    String? hesap,
   ) async {
     final dizin = await _klasor(klasor, sunucu, hesap);
     if (!await dizin.exists()) return [];

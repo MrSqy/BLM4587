@@ -57,6 +57,8 @@ class OturumServisi extends ChangeNotifier {
     api.oturumGecersiz = temizle;
   }
   bool get girisYapildi => token != null;
+  bool get yonetici =>
+      girisYapildi && _oturum?['kullanici']?['yonetici'] == true;
   String? get token =>
       _oturum != null &&
           DateTime.parse(_oturum!['bitis'] as String).isAfter(simdi())
