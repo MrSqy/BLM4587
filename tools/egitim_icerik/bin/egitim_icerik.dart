@@ -1,8 +1,13 @@
 import 'dart:io';
 import 'package:egitim_icerik/src/yukleme_komutu.dart';
 import 'package:egitim_icerik/egitim_icerik.dart';
+import 'package:egitim_icerik/src/notebook_komutu.dart';
 
 Future<void> main(List<String> arguments) async {
+  if (arguments.isNotEmpty && arguments.first == 'notebook-yukle') {
+    exitCode = await notebookKomutu(arguments.skip(1).toList());
+    return;
+  }
   if (arguments.isNotEmpty && arguments.first == 'yukle') {
     exitCode = await yuklemeKomutu(arguments.skip(1).toList());
     return;
@@ -14,6 +19,7 @@ Future<void> main(List<String> arguments) async {
   if (arguments.length == 1 && {'--help', '-h'}.contains(arguments.first)) {
     stdout.writeln(yardim);
     stdout.writeln(yuklemeYardimi);
+    stdout.writeln(notebookYardimi);
     return;
   }
   if (arguments.isEmpty ||
