@@ -432,3 +432,128 @@ kendiliğinden fark edilmez. Böyle bir durumda tam aktarım veya yeni bir
 `--durum-dosyasi` ile açık yeniden doğrulama gerekir; mevcut veri korumaları
 tekrar uygulanır. Tam aktarım bu kaydı güncellemez. Aynı hedef için tek kalıcı
 durum dosyası kullanın. Dry-run sunucudaki mevcut kayıt etkisini doğrulamaz.
+
+## 7.2 — Notebook (.ipynb) keşfi ve aktarımı
+
+Ders komutundan ayrı `notebook-yukle` komutu nbformat 4 notebooklarını toplar.
+Python/ML kodu çalıştırmaz; kaynak dosyalarını değiştirmez. Backend sözleşmesi:
+`Contracts/NotebookSozlesmesi.cs` ve `Controllers/NotebooklarController.cs`.
+Mevcut ders `yukle` komutu ve ders aktarım kaydı korunur. Bu özellik 7.4 mobil
+çalıştırma veya ML ortamı kurulumu değildir.
+
+### Güvenli yerel örnek (HTTP göndermez)
+
+`tools/egitim_icerik` klasöründen:
+
+```powershell
+dart run bin/egitim_icerik.dart notebook-yukle --kaynak test/fixtures/notebooklar --esleme test/fixtures/notebooklar/esleme.json --api http://localhost:5080 --ders PY-01 --artimli --dry-run
+```
+
+Bu fixture mevcut Flutter örnek notebookunun küçük kopyasıdır; ML dersi değildir.
+Beklenen plan: 1 notebook, 1 ders, 3 hücre. Dry-run oturum açmaz, HTTP göndermez,
+durum/kilit dosyası veya dizin oluşturmaz/değiştirmez. API'de dersin varlığını,
+sürümünü veya yetkiyi kanıtlamaz. `notebook-yukle --help` seçenekleri gösterir.
+
+### Keşif, eşleme ve korunan içerik
+
+- Kaynak ağacı özyinelemeli ve kararlı sırayla taranır. `cozumler`, `çözümler`,
+  `solutions`, `.git`, `__pycache__`, `.venv`, `venv`, `build`, `dist`,
+  `.ipynb_checkpoints`, `cevaplar.ipynb`, `referans.ipynb` dışlanır. Sembolik dosya
+  ve dizin bağları izlenmez. Dışlanan klasör doğrudan kaynak olarak da kabul edilmez.
+- Notebookun kaynak kökü veya alt dizinlerinde tek bir `PY-01`, `TM-DEMO-00`,
+  `ML-01` benzeri ders kodu varsa ilişki buradan alınır. Dosya adından/başlıktan
+  ders tahmin edilmez. Belirsiz veya klasör dışındaki dosyalar için `--esleme` gerekir.
+- Eşleme JSON'u kaynak köküne göre `/` ayraçlı göreli dosya yollarını kullanır.
+  Eksik/dışlanan dosya, güvensiz yol, bilinmeyen alan, yinelenen başlık veya aynı
+  notebookId'nin birden çok dosyada kullanılması hatadır. Açık eşleme, klasör
+  eşlemesini geçersiz kılar; doğru ders kodunu kullanıcı belirler.
+
+```json
+{
+  "notlar/giris.ipynb": {
+    "dersKodu": "PY-01",
+    "baslik": "Notebook ile giriş"
+  }
+}
+```
+
+- `baslik` isteğe bağlıdır; yoksa dosya adının uzantısız kısmı kullanılır.
+  Başlık trim edilir, kesilmez; 1–150 karakter olmalı. `--ders` virgülle ayrılmış
+  seçime daraltır; yoksa bulunan bütün notebooklar planlanır. Taramadaki belirsiz
+  eşlemeler seçim yapılsa da gizlenmez.
+- UTF-8, JSON, nbformat 4 ve alt sürümü, temel hücre/çıktı türleri, metadata,
+  execution_count ve 4.5+ hücre kimlikleri doğrulanır. Yinelenen JSON anahtarları,
+  yinelenen hücre kimlikleri ve sonlu olmayan sayılar reddedilir. Tam Jupyter
+  JSON Schema doğrulayıcısı değildir; Python sözdizimi veya paket kurulumu doğrulamaz.
+- Özgün JSON ağacı; bilinmeyen alanlar, hücre sırası, source'un metin/liste biçimi,
+  metadata, attachments ve kayıtlı çıktılar dahil korunur. JSON girintisi/anahtar
+  yazım sırası bayt bayt korunmaz. Kaynak dosyası ve UTF-8 API zarfı 2 MiB'ı aşamaz.
+- Harici CSV/modül/dosya bağlantıları notebook içinde korunur; bu dosyalar ayrıca
+  yüklenmez veya kurulmaz. Notebookun çalışabilirliği bu aktarımın sonucu değildir.
+  Eğitim olarak paylaşmadan önce kaynak ve kayıtlı çıktıları gizli değerler ve
+  cevaplar açısından inceleyin; araç belge içeriğini loga dökmez/otomatik sansürlemez.
+
+### API, artımlı kayıt ve hata davranışı
+
+- Gerçek yazım yalnız loopback hedeflere yapılır. `EGITIM_EPOSTA` / `EGITIM_SIFRE`
+  mevcut yöntemle süreç ortamından alınır. `/api/hesap/giris` Bearer JWT'si bellekte
+  kullanılır; token/parola kayda veya loga yazılmaz. Derse bağlı yazma yetkisini
+  API yönetici rolüyle denetler. TLS doğrulaması, timeout ve yönlendirme korumaları sürer.
+- Ders kodu `/api/egitimler` sayfaları üzerinden tam kod eşitliğiyle tek gerçek
+  `egitimId` değerine çözülür. Ders oluşturulmaz; yoksa/çiftse notebook yazılmaz.
+- `POST /api/notebooklar`: `baslik`, `icerik`, `egitimId`; `201` beklenir.
+  `PUT /api/notebooklar/{id}`: `baslik`, `icerik`, son GET'teki `surum`; `204`
+  beklenir. Sonrasında GET ile kimlik, ders ilişkisi, başlık, belgenin tamamı ve
+  sürüm doğrulanır. Notebook başka derse otomatik taşınmaz; DELETE gönderilmez.
+- `--artimli` yeni/değişmiş notebookları yazar; değişmemiş notebookta yalnız
+  oturum/GET doğrulaması yapılır, notebook POST/PUT gönderilmez. Bu bayrak olmadan
+  bilinen notebooklar aynı ID üzerinden güncellenir. Başlığa bakarak mevcut kaydın
+  üzerine yazılmaz; aynı derste aynı başlık varsa yeni POST da engellenir.
+- 6. haftanın SHA-256 ve atomik dosya/kilit koruması yeniden kullanılır. Notebookta
+  yalnız JSON nesne anahtarları normalize edilir; **hiçbir dizi yeniden sıralanmaz**.
+  Özet başlık, ders kimliği ve tüm notebook JSON'unu kapsar; mtime kullanılmaz.
+- Ayrı kayıt: çalışma dizinine göre `build/notebook-aktarim-durumu.json`
+  (`notebookDurumSurumu: 1`). `--durum-dosyasi <yol>` ile değiştirilebilir; ders
+  kaydıyla karıştırılırsa hata verir. Kaynağın içine yazılamaz. API hedefi, kaynak
+  kökü ve göreli yol birlikte kimlik oluşturur. Aynı kaynak için tek kalıcı durum
+  dosyası kullanın; farklı bilgisayar/kayıt dosyaları arasında idempotency yoktur.
+- Kayıtta özet, API ID/sürüm/ilişki ve işlem durumu tutulur; notebookun kendisi
+  saklanmaz. Başarı yalnız GET doğrulamasından sonra işaretlenir. Dry-run'daki
+  ATLANACAK etiketi yerel kayda dayanır; gerçek aktarımda uzak içerik tekrar okunur.
+- Sunucunun içeriği/sürümü son doğrulanmış kayıtla çelişirse durulur. PUT `409`
+  otomatik tekrar edilmez veya force ile aşılmaz. Başarısız dersten/dosyadan
+  sonraki işlemler durur; önceki doğrulanmış notebooklar kayıtlı kalır.
+- POST'tan **önce** kalıcı `olusturma-belirsiz` niyeti yazılır. Bağlantı kopması,
+  süreç kapanması veya 5xx sonucu bu kayıt varsa yeniden POST yapılmaz. Bilinen
+  reddetmelerde (400/401/403/404/409/413/422/429) yeniden deneme mümkündür.
+  API idempotency anahtarı destekliyormuş gibi davranılmaz.
+- 201 ile ID alındıktan veya PUT denendikten sonra `yazma-bekliyor` tutulur;
+  geri okuma başarısızsa güncel sayılmaz. Sonraki komut önce aynı ID'yi okur;
+  hedef veri zaten kaydolmuşsa ek yazma yapmadan doğrular. Kayıt yazılamıyorsa
+  aktarım durur. Kaynakta kaldırılan notebooklar silinmez.
+
+**Belirsiz POST veya mevcut kayda bağlama:** Önce API liste/ayrıntısını salt
+okunur inceleyin. Bulduğunuz ID'yi eşlemeye `"notebookId": 80` gibi ekleyin
+(örnek sayı gerçek ID değildir). Araç yalnız aynı derse bağlı ve başlık/belgesi
+kaynakla tamamen eşit kaydı benimser; farklı içeriği ezmez. Kayıt yokluğu kesin
+olarak doğrulanmadan durum kaydını atlayarak yeniden oluşturma yapmayın.
+Kaynak kökünü/dosya yolunu değiştirmek de yeni yerel kimlik oluşturur.
+
+### Sonradan yapılacak manuel doğrulama
+
+Bu çalışma sırasında gerçek API'ye yazılmadı; Docker/emülatör başlatılmadı.
+Daha sonra güncel API/migration ve yerel yönetici hesabı hazır olduğunda:
+
+1. Yukarıdaki dry-run'ı çalıştırın; PY-01'in doğru ders olduğundan emin olun.
+2. Yönetici kimlik bilgilerini yalnız süreç ortamına güvenli şekilde tanımlayın;
+   parola/token değerlerini terminale veya dosyaya yazmayın.
+3. Mevcut notebook listesini inceleyin. Aynı kayıt varsa açık `notebookId` eşlemesi
+   kullanın. Yeni örnek oluşturulması onaylıysa aynı komuttan `--dry-run` kaldırın.
+4. API GET ayrıntısında ders ilişkisi, 3 hücre, metadata/attachments ve çıktıları
+   karşılaştırın. Komutu `--artimli` ile tekrar çalıştırınca ATLANDI beklenir.
+5. Küçük, kontrollü bir kaynak kopyasında değişiklikle aynı ID'nin PUT ve sürüm
+   artışını doğrulayın. Bu adımlar gerçek API testi yapılana kadar doğrulanmış sayılmaz.
+
+Paket doğrulaması: `dart format --output=none --set-exit-if-changed bin lib test`,
+`dart analyze`, `dart test`. Notebook HTTP testleri sahte API kullanır; gerçek
+uçtan uca aktarım ya da kod çalıştırma kanıtı değildir.

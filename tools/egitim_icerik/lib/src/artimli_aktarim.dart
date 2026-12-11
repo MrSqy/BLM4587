@@ -8,21 +8,25 @@ import 'api_yukleyici.dart';
 import 'yukleme_plani.dart';
 
 /// Yalnız API adaptörünün ürettiği paketi özetler; dosya zamanı kullanılmaz.
-String paketOzeti(Map<String, dynamic> paket) =>
-    sha256.convert(utf8.encode(jsonEncode(_sirala(paket)))).toString();
+String paketOzeti(Map<String, dynamic> paket, {bool dersSiralamasi = true}) =>
+    sha256
+        .convert(utf8.encode(jsonEncode(_sirala(paket, null, dersSiralamasi))))
+        .toString();
 
-dynamic _sirala(dynamic deger, [String? alan]) {
+dynamic _sirala(dynamic deger, [String? alan, bool dersSiralamasi = true]) {
   if (deger is Map) {
     final anahtarlar = deger.keys.cast<String>().toList()..sort();
-    return {for (final k in anahtarlar) k: _sirala(deger[k], k)};
+    return {
+      for (final k in anahtarlar) k: _sirala(deger[k], k, dersSiralamasi),
+    };
   }
   if (deger is List) {
-    final liste = deger.map((v) => _sirala(v)).toList();
-    if (alan == 'gorevler') {
+    final liste = deger.map((v) => _sirala(v, null, dersSiralamasi)).toList();
+    if (dersSiralamasi && alan == 'gorevler') {
       liste.sort(
         (dynamic a, dynamic b) => (a['no'] as int).compareTo(b['no'] as int),
       );
-    } else if (alan == 'kullanilmamali') {
+    } else if (dersSiralamasi && alan == 'kullanilmamali') {
       liste.sort(
         (dynamic a, dynamic b) => (a as String).compareTo(b as String),
       );
