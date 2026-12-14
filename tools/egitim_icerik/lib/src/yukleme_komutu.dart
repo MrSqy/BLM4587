@@ -10,9 +10,8 @@ const yuklemeYardimi = '''Yükleme:
   --surum 2                  Varsayılan v2 görev sözleşmesi; eski pytest için 1.
   --kismi-aktarimi-onayla     Eksik alanlar raporlandıktan sonra kısmi aktarımı kabul eder.
   --v2-gecisini-onayla       DB yedeği sonrası mevcut dersin açık v2 dönüşümü.
-  --artimli                  Yalnız sunucuda yeni veya farklı dersleri tam görev listesiyle yükler.
   --zaman-asimi <saniye>      1–120; varsayılan 20.
-  --artimli                  Yalnız yeni/değişmiş dersleri yükler.
+  --artimli                  Yerel SHA-256 kaydına göre yeni/değişmiş dersleri yükler.
   --durum-dosyasi <dosya>     Artımlı kayıt; varsayılan build/aktarim-durumu.json.
 Gerçek yükleme yalnız loopback adreslere yapılır. EGITIM_EPOSTA/EGITIM_SIFRE gerekir.
 Dry-run hiçbir HTTP isteği göndermez. Veri kaybı varsayılan olarak engellenir.''';
@@ -27,6 +26,10 @@ Future<int> yuklemeKomutu(
   final degerler = <String, String>{};
   final bayraklar = <String>{};
   try {
+    if (args.length == 1 && {'--help', '-h'}.contains(args.single)) {
+      cikti(yuklemeYardimi);
+      return 0;
+    }
     for (var i = 0; i < args.length; i++) {
       final ad = args[i];
       if ({
@@ -115,7 +118,9 @@ Future<int> yuklemeKomutu(
       'İşlem: kategori kısaltması / ders kodu / görev numarası ile ekle-güncelle; kimlikler sunucuda üretilir, silme yok.',
     );
     if (bayraklar.contains('--artimli')) {
-      cikti('Artımlı karşılaştırma gerçek çalıştırmada sunucuda yapılır.');
+      cikti(
+        'Artımlı karşılaştırma hedefe özel yerel SHA-256 kaydıyla yapılır; sunucu fark endpoint’i bu CLI yolunda çağrılmaz.',
+      );
     }
     if (bayraklar.contains('--dry-run')) {
       if (durum != null) {

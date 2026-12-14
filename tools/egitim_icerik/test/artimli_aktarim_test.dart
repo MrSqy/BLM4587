@@ -21,6 +21,32 @@ void main() {
     );
   });
   tearDown(() => gecici.deleteSync(recursive: true));
+  test(
+    'Ders yardım seçenekleri ağsız açılır; artımlı seçenek tek kez belgelenir',
+    () async {
+      for (final secenek in ['--help', '-h']) {
+        final cikti = <String>[];
+        expect(
+          await yuklemeKomutu(
+            [secenek],
+            yaz: cikti.add,
+            gonder: (_, _, _, _) async {
+              fail('Yardım HTTP göndermemeli');
+            },
+          ),
+          0,
+        );
+        expect(
+          RegExp(
+            r'^  --artimli\s',
+            multiLine: true,
+          ).allMatches(cikti.join('\n')),
+          hasLength(1),
+        );
+        expect(cikti.join('\n'), contains('SHA-256 kaydına göre'));
+      }
+    },
+  );
   Future<bool> aktar(SahteApi api, YuklemePlani paket, {HttpGonder? gonder}) =>
       ArtimliYukleyici(
         IcerikYukleyici(hedef, gonder ?? api.cevap),
@@ -274,6 +300,11 @@ void main() {
       expect(istek, 0);
       expect(Directory('${gecici.path}/yeni').existsSync(), isFalse);
       expect(cikti.any((s) => s.contains('YÜKLENECEK PY-01')), isTrue);
+      expect(cikti.join('\n'), contains('hedefe özel yerel SHA-256'));
+      expect(
+        cikti.join('\n'),
+        isNot(contains('gerçek çalıştırmada sunucuda yapılır')),
+      );
       // Geçerli mevcut durum da dry-run sırasında değişmez.
       await aktar(SahteApi(), plan());
       final once = durum.dosya.readAsBytesSync();
@@ -281,6 +312,55 @@ void main() {
       expect(await yuklemeKomutu(args, gonder: gonder, yaz: (_) {}), 0);
       expect(durum.dosya.readAsBytesSync(), once);
       expect(istek, 0);
+    },
+  );
+
+  test(
+    'CLI artımlı ders yüklemesi yerel kaydı kullanır; sunucu fark isteği yok',
+    () async {
+      final ders = Directory('${gecici.path}/kaynak/dersler/PY-01')
+        ..createSync(recursive: true);
+      File(
+        '${ders.path}/README.md',
+      ).writeAsStringSync('# PY-01 — Konu\nAnlatım.');
+      File(
+        '${ders.path}/ALISTIRMALAR.md',
+      ).writeAsStringSync('## Görev 1 — Açıkla\nMetin.');
+      File('${ders.path}/calisma.py').writeAsStringSync('# başlangıç\n');
+      File(
+        '${ders.path}/test_alistirmalar.py',
+      ).writeAsStringSync('# kaynak test dosyası\n');
+      final api = SahteApi();
+      final args = [
+        '--kaynak',
+        '${gecici.path}/kaynak',
+        '--api',
+        hedef.toString(),
+        '--ders',
+        'PY-01',
+        '--surum',
+        '1',
+        '--artimli',
+        '--kismi-aktarimi-onayla',
+        '--durum-dosyasi',
+        durum.dosya.path,
+      ];
+      Future<int> calistir() => yuklemeKomutu(
+        args,
+        gonder: api.cevap,
+        yaz: (_) {},
+        ortam: {
+          'EGITIM_EPOSTA': 'yonetici@example.test',
+          'EGITIM_SIFRE': 'test-parolasi',
+        },
+      );
+      expect(await calistir(), 0);
+      expect(api.aktarimSayisi, 1);
+      expect(api.istekler, isNot(contains('POST /api/icerik/fark')));
+      final istekSayisi = api.istekler.length;
+      expect(await calistir(), 0);
+      expect(api.istekler.length, istekSayisi);
+      expect(api.aktarimSayisi, 1);
     },
   );
 }
