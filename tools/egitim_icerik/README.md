@@ -222,6 +222,16 @@ hesabı gerekir; normal kayıt hesabı otomatik yönetici yapılmaz.
 | Ders | `/Hesap/Giris` cookie + `/api/icerik/antiforgery` CSRF; `/api/icerik/aktar` POST. Korunan geri okuma gerektiğinde JWT girişini kullanır. V2 için önce Swagger sözleşmesi denetlenir. |
 | Notebook | `/api/hesap/giris` Bearer JWT; derse bağlı yazımı sunucu yönetici rolüyle sınırlar. Ders kodu API'de tek gerçek egitimId'ye çözülür. |
 
+**Çoklu ders aktarımında oturum**
+`yukle --artimli` aynı komut boyunca yönetici oturumunu bellekte tutar.
+Her yeni veya değişmiş ders için yöneticiye özel uçtan taze CSRF değeri alır.
+Önceki oturum bu kontrolde 401 döndürürse bir kez yeniden giriş yapar.
+Tekrarlanan 401, yetki eksikliği (403), beklenmeyen yönlendirme veya geçersiz
+CSRF değeri aktarımı durdurur. Giriş POST'unun 302/303 yanıtı tek başına
+yetki kanıtı sayılmaz. Geri okumada 401 alınırsa JWT alınıp yalnız ilgili
+GET bir kez tekrarlanır. Aktarım POST'u otomatik tekrarlanmaz. Sonuç
+belirsizse yeniden çalıştırmadan önce sunucu kaydını kontrol edin.
+
 Gerçek aktarım için ilgili dry-run komutundan `--dry-run` kaldırılır. Bunu yalnız
 kapsam, mevcut kayıt etkisi, yedek ve yönetici erişimi kontrol edildikten sonra yapın.
 `--v2-gecisini-onayla` yedek almaz. V2 seçili dersin **tam görev listesini** yeniler;

@@ -108,6 +108,7 @@ class IcerikYukleyici {
   final Uri temel;
   final HttpGonder gonder;
   String? _okumaTokeni;
+  String? _oturumEpostasi;
   IcerikYukleyici(this.temel, this.gonder);
   Future<HttpYaniti> _istek(
     String metot,
@@ -139,12 +140,38 @@ class IcerikYukleyici {
     }
   }
 
-  Future<void> _giris(String eposta, String sifre) async {
+  // Her paket için yönetici yetkisini yeniden doğrula. Yalnızca eski
+  // oturumun yazma öncesi 401 yanıtında bir kez yeniden giriş yapılır.
+  Future<String> _yoneticiCsrf(String eposta, String sifre) async {
     if (eposta.isEmpty || sifre.isEmpty) {
       throw YuklemeHatasi(
         'EGITIM_EPOSTA ve EGITIM_SIFRE ortam değişkenleri gerekli.',
       );
     }
+    if (_oturumEpostasi != null && _oturumEpostasi != eposta) {
+      throw YuklemeHatasi('Hesap değişikliği için yeni bağlantı gerekir.');
+    }
+    const yol = 'api/icerik/antiforgery';
+    HttpYaniti? yanit;
+    if (_oturumEpostasi != null) {
+      yanit = await _istek('GET', yol);
+    }
+    if (yanit == null || yanit.durum == 401) {
+      _oturumEpostasi = null;
+      _okumaTokeni = null;
+      await _giris(eposta, sifre);
+      yanit = await _istek('GET', yol);
+    }
+    _durum(yanit, 'Yönetici CSRF tokenı');
+    final token = (_json(yanit) as Map)['token'];
+    if (token is! String || token.trim().isEmpty) {
+      throw YuklemeHatasi('CSRF tokenı geçersiz.');
+    }
+    _oturumEpostasi = eposta;
+    return token;
+  }
+
+  Future<void> _giris(String eposta, String sifre) async {
     final form = await _istek('GET', 'Hesap/Giris');
     _durum(form, 'Giriş formu');
     String? token;
@@ -308,7 +335,8 @@ class IcerikYukleyici {
       },
     );
     var yanit = await oku();
-    if (yanit.durum == 401 && _okumaTokeni == null) {
+    if (yanit.durum == 401) {
+      _okumaTokeni = null;
       final giris = await _istek(
         'POST',
         'api/hesap/giris',
@@ -484,13 +512,7 @@ class IcerikYukleyici {
       if (plan.paket['surum'] == 2) await _v2SunucuyuDogrula();
       if (!artimli) await _mevcutKayitlariKoru(plan, v2GecisOnayi);
       await _kategorileriKoru(plan);
-      await _giris(eposta, sifre);
-      final csrf = await _istek('GET', 'api/icerik/antiforgery');
-      _durum(csrf, 'Yönetici CSRF tokenı');
-      final token = (_json(csrf) as Map)['token'];
-      if (token is! String || token.isEmpty) {
-        throw YuklemeHatasi('CSRF tokenı geçersiz.');
-      }
+      final token = await _yoneticiCsrf(eposta, sifre);
       final basliklar = {
         'content-type': 'application/json; charset=utf-8',
         'X-CSRF-TOKEN': token,

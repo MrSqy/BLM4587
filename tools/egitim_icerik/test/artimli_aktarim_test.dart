@@ -58,6 +58,90 @@ void main() {
         yaz: (_) {},
       );
 
+  test('Üç yeni ders tek giriş, üç taze CSRF ve üç POST kullanır', () async {
+    final api = SahteApi();
+    final oturum = _Oturum(api);
+    expect(await aktar(api, plan(sayi: 3), gonder: oturum.gonder), isTrue);
+    expect(oturum.form, 1);
+    expect(oturum.giris, 1);
+    expect(oturum.csrf, 3);
+    expect(api.aktarimSayisi, 3);
+    expect(api.kayitlar, hasLength(3));
+  });
+
+  test('Süresi dolan web oturumu yazmadan önce bir kez yenilenir', () async {
+    final api = SahteApi();
+    final oturum = _Oturum(api)..ikinciKontrol = 401;
+    expect(await aktar(api, plan(sayi: 3), gonder: oturum.gonder), isTrue);
+    expect(oturum.giris, 2);
+    expect(oturum.csrf, 4);
+    expect(api.aktarimSayisi, 3);
+  });
+
+  for (final kod in [401, 403, 302]) {
+    test(
+      'İkinci dersin kalıcı $kod yanıtında yazma ve giriş döngüsü yok',
+      () async {
+        final api = SahteApi();
+        final oturum = _Oturum(api)
+          ..ikinciKontrol = kod
+          ..kalici = true;
+        expect(await aktar(api, plan(sayi: 2), gonder: oturum.gonder), isFalse);
+        expect(oturum.giris, kod == 401 ? 2 : 1);
+        expect(api.aktarimSayisi, 1);
+        durum.oku();
+        expect(durum.ayir(plan(sayi: 2), hedef).last.durum, 'yeni');
+      },
+    );
+  }
+
+  test('Giriş formu GET yönlendirmesi oturum kanıtı sayılmaz', () async {
+    final api = SahteApi();
+    final oturum = _Oturum(api)..acik = true;
+    expect(await aktar(api, plan(), gonder: oturum.gonder), isFalse);
+    expect(oturum.giris, 0);
+    expect(api.aktarimSayisi, 0);
+  });
+
+  test('Aktarım POST yanıtı 401 veya 302 ise yazma tekrarlanmaz', () async {
+    for (final kod in [401, 302]) {
+      final api = SahteApi()..aktarDurum = kod;
+      final oturum = _Oturum(api);
+      expect(await aktar(api, plan(sayi: 2), gonder: oturum.gonder), isFalse);
+      expect(oturum.giris, 1);
+      expect(api.aktarimSayisi, 1);
+      durum.oku();
+      expect(durum.ayir(plan(), hedef).single.durum, 'yeni');
+    }
+  });
+
+  test('Geri okumada süresi dolan JWT yalnız GET için yenilenir', () async {
+    final api = SahteApi()..jwtGerekli = true;
+    var yenilendi = false;
+    expect(
+      await aktar(
+        api,
+        plan(sayi: 2),
+        gonder: (m, u, h, b) async {
+          if (!yenilendi &&
+              api.aktarimSayisi == 2 &&
+              h.containsKey('Authorization')) {
+            yenilendi = true;
+            return HttpYaniti(401, '');
+          }
+          return api.cevap(m, u, h, b);
+        },
+      ),
+      isTrue,
+    );
+    expect(yenilendi, isTrue);
+    expect(
+      api.istekler.where((s) => s == 'POST /api/hesap/giris'),
+      hasLength(2),
+    );
+    expect(api.aktarimSayisi, 2);
+  });
+
   test('İlk aktarım, değişmemişte sıfır HTTP, değişmiş ve yeni ders', () async {
     final api = SahteApi();
     expect(await aktar(api, plan(sayi: 2)), isTrue);
@@ -363,4 +447,44 @@ void main() {
       expect(api.aktarimSayisi, 1);
     },
   );
+}
+
+// Aynı komutun çerez oturumunu ve yöneticiye özel CSRF ucunu taklit eder.
+class _Oturum {
+  final SahteApi api;
+  _Oturum(this.api);
+  bool acik = false, kalici = false;
+  int form = 0, giris = 0, csrf = 0, ikinciKontrol = 200;
+
+  Future<HttpYaniti> gonder(
+    String m,
+    Uri u,
+    Map<String, String> h,
+    String? b,
+  ) async {
+    if (u.path == '/Hesap/Giris') {
+      if (m == 'GET') {
+        form++;
+        if (acik) return HttpYaniti(302, '');
+      } else {
+        giris++;
+        acik = true;
+      }
+    }
+    if (u.path == '/api/icerik/antiforgery') {
+      csrf++;
+      if (!acik) return HttpYaniti(401, '');
+      if ((csrf == 2 || (kalici && csrf > 2)) && ikinciKontrol != 200) {
+        if (ikinciKontrol == 401) acik = false;
+        return HttpYaniti(ikinciKontrol, '');
+      }
+      return HttpYaniti(200, jsonEncode({'token': 'test-$csrf'}));
+    }
+    if (u.path == '/api/icerik/aktar') {
+      expect(acik, isTrue);
+      expect(h['X-CSRF-TOKEN'], 'test-$csrf');
+      return api.cevap(m, u, {...h, 'X-CSRF-TOKEN': 'csrf-token'}, b);
+    }
+    return api.cevap(m, u, h, b);
+  }
 }
