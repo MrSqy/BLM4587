@@ -6,7 +6,7 @@ import 'yukleme_plani.dart';
 
 const yuklemeYardimi = '''Yükleme:
   dart run bin/egitim_icerik.dart yukle --kaynak <klasor> --api <temel-adres> --ders PY-01 [--dry-run]
-  --ders PY-01,PY-02          Açık seçim; TM-DEMO-00,TM-DEMO-01 de desteklenir.
+  --ders PY-01,PY-02          Açık seçim; TM-DEMO-00 ve CS-01 de desteklenir.
   --surum 2                  Varsayılan v2 görev sözleşmesi; eski pytest için 1.
   --kismi-aktarimi-onayla     Eksik alanlar raporlandıktan sonra kısmi aktarımı kabul eder.
   --v2-gecisini-onayla       DB yedeği sonrası mevcut dersin açık v2 dönüşümü.
@@ -64,9 +64,9 @@ Future<int> yuklemeKomutu(
         !bayraklar.contains('--artimli')) {
       throw YuklemeHatasi('--durum-dosyasi yalnız --artimli ile kullanılır.');
     }
-    if (kodlar.any((k) => !RegExp(r'^(PY|TM-DEMO)-\d+$').hasMatch(k))) {
+    if (kodlar.any((k) => !RegExp(r'^(PY|TM-DEMO|CS)-\d+$').hasMatch(k))) {
       throw YuklemeHatasi(
-        'Ders kodları PY-01 veya TM-DEMO-00 biçiminde olmalı.',
+        'Ders kodları PY-01, CS-01 veya TM-DEMO-00 biçiminde olmalı.',
       );
     }
     final sure = int.tryParse(degerler['--zaman-asimi'] ?? '20');
@@ -93,12 +93,13 @@ Future<int> yuklemeKomutu(
       'Kategori: ${(plan.paket['kategoriler'] as List).map((dynamic k) => "${k['kisaltma']} — ${k['ad']}").join(', ')}',
     );
     cikti('Hedef: $temel | Sözleşme v$surum | ${plan.ozet}');
+    final cs = kodlar.any((k) => k.startsWith('CS-'));
     if (surum == 2) {
       final gorevler = plan.dersler
           .expand((d) => (d['gorevler'] as List).cast<Map<String, dynamic>>())
           .toList();
       cikti(
-        'V2: ${gorevler.where((g) => g['tur'] == 'kod').length} kod, ${gorevler.where((g) => g['tur'] == 'aciklama').length} açıklama görevi. Başlangıçlar ve çıktı kontrolleri görev üzerinde taşınıyor.',
+        'V2: ${gorevler.where((g) => g['tur'] == 'kod').length} kod, ${gorevler.where((g) => g['tur'] == 'aciklama').length} açıklama görevi. ${cs ? 'C# kodları ve beklenen çıktılar yalnız Markdown olarak taşınır.' : 'Başlangıçlar ve çıktı kontrolleri görev üzerinde taşınıyor.'}',
       );
       cikti(
         'V2 geçişi yalnız seçilen derslerin tam görev listesini yeniler; eksik eski görevler pasifleşir, silinmez. Mevcut dersin boş kod/test alanları için DB yedeği ve --v2-gecisini-onayla gerekir.',
@@ -127,7 +128,7 @@ Future<int> yuklemeKomutu(
       if (plan.kayiplar.isNotEmpty &&
           !bayraklar.contains('--kismi-aktarimi-onayla')) {
         cikti(
-          surum == 2
+          surum == 2 && !cs
               ? 'ENGELLİ: V2 görev kod/kontrolleri taşınıyor; ayrı kaynak arşivi alanları dışarıda. Bu kapsam ancak --kismi-aktarimi-onayla ile kabul edilebilir.'
               : 'ENGELLİ: Tam aktarım için sözleşme eksik. Kısmi deneme ancak --kismi-aktarimi-onayla ile mümkündür.',
         );

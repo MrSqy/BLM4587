@@ -16,6 +16,7 @@ String _yol(String yol) => p.split(yol).join('/');
 Map<String, dynamic> _dosyalariOku(
   Directory dizin, {
   bool markdownDahil = false,
+  bool csharp = false,
 }) {
   final sonuc = <String, dynamic>{};
   void tara(Directory klasor) {
@@ -39,6 +40,7 @@ Map<String, dynamic> _dosyalariOku(
           'venv',
           'build',
           'dist',
+          if (csharp) ...['bin', 'obj', '.vs'],
         }.contains(p.basename(oge.path).toLowerCase())) {
           tara(oge);
         }
@@ -46,6 +48,7 @@ Map<String, dynamic> _dosyalariOku(
           !{
             'cevaplar.md',
             'referans.py',
+            if (csharp) 'referans.cs',
           }.contains(p.basename(oge.path).toLowerCase()) &&
           (markdownDahil || !oge.path.toLowerCase().endsWith('.md'))) {
         final veri = oge.readAsBytesSync();
@@ -97,7 +100,7 @@ Map<String, dynamic> egitimleriAktar(
         uyarilar.add('$kod | ${p.join(ders.path, dosya)} | $mesaj');
     String oku(String ad, {bool zorunlu = true}) {
       final yol = p.join(ders.path, ad);
-      if (duzen.teknik &&
+      if ((duzen.teknik || duzen.csharp) &&
           FileSystemEntity.typeSync(yol, followLinks: false) ==
               FileSystemEntityType.link) {
         throw FormatException('$kod | $yol | Sembolik kaynak dosyası okunmaz.');
@@ -130,13 +133,19 @@ Map<String, dynamic> egitimleriAktar(
       );
     }
     final alistirmalar = oku('ALISTIRMALAR.md');
-    final tumDosyalar = _dosyalariOku(ders, markdownDahil: duzen.teknik);
+    final tumDosyalar = _dosyalariOku(
+      ders,
+      markdownDahil: duzen.teknik || duzen.csharp,
+      csharp: duzen.csharp,
+    );
     final dosyalar = <String, dynamic>{
       for (final e in tumDosyalar.entries)
         if (!e.key.toLowerCase().endsWith('.md')) e.key: e.value,
     };
-    final testler = _testleriBul(dosyalar);
-    if (testler.isEmpty && !duzen.teknik) {
+    final testler = duzen.csharp
+        ? <Map<String, dynamic>>[]
+        : _testleriBul(dosyalar);
+    if (testler.isEmpty && !duzen.teknik && !duzen.csharp) {
       uyar(
         'ALISTIRMALAR.md',
         'test_gorev_N tanımı yok; mevcut çıktı kontrolleri saklandı, test üretilmedi.',
@@ -169,7 +178,7 @@ Map<String, dynamic> egitimleriAktar(
           : oku(ad, zorunlu: false);
       if (ham.isNotEmpty) markdown[ad] = markdownIsle(ham, (m) => uyar(ad, m));
     }
-    if (duzen.teknik) {
+    if (duzen.teknik || duzen.csharp) {
       for (final e in tumDosyalar.entries.where(
         (e) =>
             e.key.toLowerCase().endsWith('.md') && !markdown.containsKey(e.key),
@@ -203,7 +212,7 @@ Map<String, dynamic> egitimleriAktar(
         markdown: markdown,
         uyar: uyar,
       ),
-      'baslangicKodu': oku('calisma.py', zorunlu: false),
+      'baslangicKodu': duzen.csharp ? '' : oku('calisma.py', zorunlu: false),
       // Tam test modülleri, importlar, fixture'lar ve yardımcılar korunur.
       'testKodu': dosyalar['test_alistirmalar.py']?['icerik'] ?? '',
       'gorevler': gorevler, 'markdownDosyalari': markdown,
@@ -212,7 +221,12 @@ Map<String, dynamic> egitimleriAktar(
   }
   final kontrolAdi = duzen.teknik ? 'kontrol.py' : 'kontrol/kontrol.py';
   final kontrol = p.join(kaynak, p.fromUri(kontrolAdi));
-  if (duzen.teknik &&
+  if (duzen.csharp &&
+      FileSystemEntity.typeSync(p.dirname(kontrol), followLinks: false) ==
+          FileSystemEntityType.link) {
+    throw FormatException('$kontrol | Sembolik kontrol dizini okunmaz.');
+  }
+  if ((duzen.teknik || duzen.csharp) &&
       FileSystemEntity.typeSync(kontrol, followLinks: false) ==
           FileSystemEntityType.link) {
     throw FormatException('$kontrol | Sembolik kontrol dosyası okunmaz.');
@@ -375,6 +389,31 @@ List<Map<String, dynamic>> _gorevleriOku(
     }
 
     final beklenen = blok('Beklenen çıktı');
+    if (kod.startsWith('CS-')) {
+      final kaynak = dosyalar[dosya];
+      final ozel = RegExp(
+        r'\*\*(Sınanan|Hatalı sürümler|Proje|Klasör):\*\*',
+      ).hasMatch(duz);
+      final uygun = dosya == null
+          ? duz.contains('**Kabul ölçütü:**') &&
+                !duz.contains('**Dosya:') &&
+                beklenen == null
+          : RegExp(r'^gorevler/[a-zA-Z0-9_-]+\.cs$').hasMatch(dosya) &&
+                '**Dosya:**'.allMatches(duz).length == 1 &&
+                kaynak?['kodlama'] == 'utf-8' &&
+                (kaynak['icerik'] as String).trim().isNotEmpty &&
+                beklenen != null;
+      if (ozel) {
+        throw FormatException(
+          '$kod | ${ders.path}/ALISTIRMALAR.md | Görev $no: C# özel test ve çok dosyalı proje görevleri kapsam dışı.',
+        );
+      }
+      if (!uygun) {
+        throw FormatException(
+          '$kod | ${ders.path}/ALISTIRMALAR.md | Görev $no: desteklenmeyen C# biçimi veya eksik UTF-8 başlangıç/çıktı (${dosya ?? 'dosya tanımsız'}).',
+        );
+      }
+    }
     if (dosya != null && beklenen == null) {
       uyar('ALISTIRMALAR.md', 'Görev $no için beklenen çıktı bulunamadı.');
     }

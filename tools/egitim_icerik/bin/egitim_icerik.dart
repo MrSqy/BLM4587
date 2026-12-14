@@ -13,8 +13,8 @@ Future<void> main(List<String> arguments) async {
     return;
   }
   const yardim =
-      'Kullanım: dart run bin/egitim_icerik.dart <kaynak-klasoru> <cikti.json>\n'
-      'Kaynak: Python veya teknik-mulakat-v2.json içeren TM-DEMO deposu.\n'
+      'Kullanım: dart run bin/egitim_icerik.dart <kaynak-klasoru> <cikti.json> [--ders CS-01,CS-02]\n'
+      'Kaynak: Python, C# veya teknik-mulakat-v2.json içeren TM-DEMO deposu.\n'
       'Yalnız kaynak verilirse dersleri listeler. --help: bu yardım. Python çalıştırılmaz.';
   if (arguments.length == 1 && {'--help', '-h'}.contains(arguments.first)) {
     stdout.writeln(yardim);
@@ -22,9 +22,10 @@ Future<void> main(List<String> arguments) async {
     stdout.writeln(notebookYardimi);
     return;
   }
+  final secim = arguments.length == 4 && arguments[2] == '--ders';
   if (arguments.isEmpty ||
-      arguments.length > 2 ||
-      arguments.any((a) => a.startsWith('--'))) {
+      (!secim && arguments.length > 2) ||
+      arguments.take(2).any((a) => a.startsWith('--'))) {
     stderr.writeln(yardim);
     exitCode = 1;
     return;
@@ -38,7 +39,12 @@ Future<void> main(List<String> arguments) async {
       stdout.writeln('Toplam ${dersler.length} ders bulundu.');
       return;
     }
-    final veri = egitimleriAktar(arguments.first);
+    final veri = egitimleriAktar(
+      arguments.first,
+      dersKodlari: secim
+          ? arguments[3].split(',').map((k) => k.trim()).toSet()
+          : null,
+    );
     jsonYaz(arguments.first, arguments[1], veri);
     final dersler = veri['egitimler'] as List;
     var gorev = 0;

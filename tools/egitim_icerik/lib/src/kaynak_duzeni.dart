@@ -2,13 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 
-/// Tanınan iki kaynak biçimi. Kategori ve sıra demo paketinden okunur.
+/// Manifestli demo ve klasör tabanlı dil eğitimleri.
 class KaynakDuzeni {
   static const manifestAdi = 'teknik-mulakat-v2.json';
   final String kaynak;
   final Map<String, dynamic>? manifest;
   final Map<String, dynamic> kategori;
   final List<Map<String, dynamic>> dersler;
+  bool get csharp => kategori['kisaltma'] == 'CS';
   bool get teknik => manifest != null;
 
   KaynakDuzeni._(this.kaynak, this.manifest, this.kategori, this.dersler);
@@ -17,10 +18,33 @@ class KaynakDuzeni {
     final yol = p.join(kaynak, manifestAdi);
     if (!File(yol).existsSync()) {
       final dersler = Directory(p.join(kaynak, 'dersler'));
-      if (dersler.existsSync() &&
-          dersler
-              .listSync(followLinks: false)
-              .any((e) => p.basename(e.path).startsWith('TM-DEMO-'))) {
+      if (FileSystemEntity.typeSync(dersler.path, followLinks: false) ==
+          FileSystemEntityType.link) {
+        throw FormatException(
+          '${dersler.path} | Sembolik dersler dizini okunmaz.',
+        );
+      }
+      final adlar = dersler.existsSync()
+          ? dersler
+                .listSync(followLinks: false)
+                .whereType<Directory>()
+                .map((e) => p.basename(e.path))
+                .toList()
+          : <String>[];
+      if (adlar.any(RegExp(r'^CS-\d+$').hasMatch)) {
+        if (adlar.any(RegExp(r'^(PY|TM-DEMO)-\d+$').hasMatch)) {
+          throw FormatException('${dersler.path} | Karışık eğitim kaynakları.');
+        }
+        return KaynakDuzeni._(kaynak, null, {
+          'id': 3,
+          'ad': 'C# dili',
+          'kisaltma': 'CS',
+          'sira': 3,
+          'aciklama':
+              'Konsol programlarıyla C# temelleri; ders başına yedi görev.',
+        }, []);
+      }
+      if (adlar.any((ad) => ad.startsWith('TM-DEMO-'))) {
         throw FormatException(
           '$yol | TM-DEMO dersleri için kaynak manifesti eksik.',
         );
@@ -153,7 +177,13 @@ class KaynakDuzeni {
             FileSystemEntityType.link) {
       throw FormatException('${dizin.path} | Sembolik dersler dizini okunmaz.');
     }
-    final desen = RegExp(teknik ? r'^TM-DEMO-(\d+)$' : r'^PY-(\d+)$');
+    final desen = RegExp(
+      csharp
+          ? r'^CS-(\d+)$'
+          : teknik
+          ? r'^TM-DEMO-(\d+)$'
+          : r'^PY-(\d+)$',
+    );
     final bulunan = dizin
         .listSync(followLinks: false)
         .whereType<Directory>()
@@ -187,7 +217,11 @@ class KaynakDuzeni {
   int sira(String kod) =>
       teknik ? ders(kod)['sira'] as int : int.parse(kod.substring(3));
   // Dışa aktarım içi geçici kimlikler; API'ye gönderilmezler.
-  int dersId(String kod) => teknik ? 1000000 + sira(kod) : sira(kod);
+  int dersId(String kod) => csharp
+      ? 2000000 + sira(kod)
+      : teknik
+      ? 1000000 + sira(kod)
+      : sira(kod);
 }
 
 void _alanlar(Map<String, dynamic> veri, Set<String> beklenen, String yol) {

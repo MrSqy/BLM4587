@@ -87,6 +87,11 @@ YuklemePlani yuklemePlani(
       'TM-DEMO kaynağı görev tabanlı v2 sözleşmesi gerektirir.',
     );
   }
+  if (surum != 2 && kaynakKategorileri.any((k) => k['kisaltma'] == 'CS')) {
+    throw YuklemeHatasi(
+      'C# dersleri yalnız v2 açıklama görevlerini destekler.',
+    );
+  }
   final tumDersler = (veri['egitimler'] as List).cast<Map<String, dynamic>>();
   final secilen = tumDersler.where((d) => kodlar.contains(d['kod'])).toList();
   if (secilen.map((d) => d['id']).toSet().length != secilen.length) {
@@ -105,6 +110,13 @@ YuklemePlani yuklemePlani(
         .where((d) => d['kategoriId'] == kategori['id'])
         .toList();
     if (dersler.isEmpty) continue;
+    if (dersler.any(
+      (d) =>
+          (d['kod'].toString().startsWith('CS-')) !=
+          (kategori['kisaltma'] == 'CS'),
+    )) {
+      throw YuklemeHatasi('C# ders kodu ve kategori uyuşmuyor.');
+    }
     if (dersler.length > 500) {
       throw YuklemeHatasi('Bir kategoride en fazla 500 ders aktarılabilir.');
     }
@@ -220,6 +232,10 @@ Map<String, dynamic> _ders(
 Map<String, dynamic> _dersV2(Map<String, dynamic> d, List<String> kayiplar) {
   final sonuc = _ders(d, <String>[], 1); // Ortak DTO sınırları aynı.
   final kod = d['kod'];
+  final cs = kod.toString().startsWith('CS-');
+  final desen = cs
+      ? RegExp(r'^gorevler/[a-zA-Z0-9_-]+\.cs$')
+      : RegExp(r'^gorevler/[a-zA-Z0-9_-]+\.py$');
   final kaynaklar = d['kaynakDosyalari'] as Map? ?? {};
   final gorevler = (d['gorevler'] as List).cast<Map<String, dynamic>>();
   if (gorevler.isEmpty) {
@@ -263,9 +279,7 @@ Map<String, dynamic> _dersV2(Map<String, dynamic> d, List<String> kayiplar) {
         'kontrol': null,
       };
     }
-    if (dosya is! String ||
-        !RegExp(r'^gorevler/[a-zA-Z0-9_-]+\.py$').hasMatch(dosya) ||
-        !dosyalar.add(dosya)) {
+    if (dosya is! String || !desen.hasMatch(dosya) || !dosyalar.add(dosya)) {
       throw YuklemeHatasi(
         '$kod görev ${g['no']}: güvensiz/yinelenen başlangıç dosyası.',
       );
@@ -305,6 +319,33 @@ Map<String, dynamic> _dersV2(Map<String, dynamic> d, List<String> kayiplar) {
         '$kod görev ${g['no']}: kullanılmamalı kuralları geçersiz.',
       );
     }
+    if (cs) {
+      if (baslangic.trim().isEmpty ||
+          !(gorev['aciklama'] as String).contains(
+            kontrol['beklenenCikti'] as String,
+          )) {
+        throw YuklemeHatasi(
+          '$kod görev ${g['no']}: başlangıç veya Markdown çıktısı eksik.',
+        );
+      }
+      var cit = '```';
+      while (baslangic.contains(cit)) {
+        cit += '`';
+      }
+      final son = baslangic.endsWith('\n') ? '' : '\n';
+      gorev['aciklama'] =
+          '${gorev['aciklama']}\n\n**Başlangıç kodu** (`$dosya`):\n\n'
+          '${cit}csharp\n$baslangic$son$cit\n\n'
+          '> Bu görevin kodu uygulamada çalıştırılmaz; kendi ortamında çalıştır.';
+      _metin(gorev, 'aciklama', 50000);
+      return {
+        ...gorev,
+        'tur': 'aciklama',
+        'baslangicDosyasi': null,
+        'baslangicKodu': '',
+        'kontrol': null,
+      };
+    }
     final alanlar = [
       'tur',
       'beklenenCikti',
@@ -320,18 +361,24 @@ Map<String, dynamic> _dersV2(Map<String, dynamic> d, List<String> kayiplar) {
       'kontrol': {for (final alan in alanlar) alan: kontrol[alan]},
     };
   }).toList();
+  if (cs) {
+    kayiplar.add(
+      '$kod: ${dosyalar.length} C# başlangıcı ve beklenen çıktı Markdown içinde. API çalıştırılabilir C# görevlerini desteklemiyor.',
+    );
+  }
+  final ornek = cs ? 'ornek.cs' : 'ornek.py';
   final ekDosyalar = kaynaklar.keys
       .cast<String>()
-      .where((ad) => !dosyalar.contains(ad) && ad != 'ornek.py')
+      .where((ad) => !dosyalar.contains(ad) && ad != ornek)
       .toList();
   if (ekDosyalar.isNotEmpty) {
     throw YuklemeHatasi(
       '$kod: v2 ek modül/veri/proje dosyalarını kurmaz: ${ekDosyalar.join(', ')}. Kısmi onay bu engeli kaldırmaz.',
     );
   }
-  if (kaynaklar.containsKey('ornek.py')) {
+  if (kaynaklar.containsKey(ornek)) {
     kayiplar.add(
-      '$kod: ornek.py örnek programı v2 paketinde arşivlenmiyor; görev başlangıçları taşınıyor.',
+      '$kod: $ornek örnek programı v2 paketinde arşivlenmiyor; görev başlangıçları taşınıyor.',
     );
   }
   final markdown = d['markdownDosyalari'] as Map? ?? {};
